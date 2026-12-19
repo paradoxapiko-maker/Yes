@@ -1,0 +1,31 @@
+# Root workspace .gitignore
+
+# Node modules (if any installed at root level)
+node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
+*.tmp
+*.temp
+
+# Agent cache
+.agent-cache/
+
+# Environment files
+.env
+.env.*

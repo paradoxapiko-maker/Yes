@@ -1,0 +1,12 @@
+{
+  "name": "b2n-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "B2N workspace root",
+  "scripts": {
+    "dev": "cd shopnow && npm run dev",
+    "build": "cd shopnow && npm run build",
+    "start": "cd shopnow && npm start",
+    "lint": "cd shopnow && npm run lint"
+  }
+}
