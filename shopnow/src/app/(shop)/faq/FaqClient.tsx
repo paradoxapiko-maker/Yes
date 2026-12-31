@@ -103,7 +103,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: "hot-3",
         q: "Hur returnerar jag en vara?",
-        a: "Du har 30 dagars öppet köp från att du mottagit din leverans. Anmäl returen via Mina beställningar eller mejla support@NU75.se med ditt ordernummer så får du en förbetald retursedel och tydliga returinstruktioner via e-post.",
+        a: "Du har 30 dagars öppet köp från att du mottagit din leverans. Anmäl returen via Mina beställningar eller mejla support@noweste.com med ditt ordernummer så får du en förbetald retursedel och tydliga returinstruktioner via e-post.",
         link: { label: "Läs fullständig returpolicy", href: "/returns" },
       },
       {
@@ -114,24 +114,24 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         id: "hot-5",
-        q: "Vilka betalningsmetoder accepterar NU75?",
+        q: "Vilka betalningsmetoder accepterar Noweste?",
         a: "Vi erbjuder säkra och krypterade betalningar via Stripe Checkout med stöd för Visa, Mastercard, Swish, Klarna och Apple Pay.",
       },
       {
         id: "hot-6",
         q: "Hur reklamerar jag en felaktig eller skadad vara?",
-        a: "Du har 3 års reklamationsrätt enligt svensk konsumentköplag. Kontakta vår kundservice på support@NU75.se med ditt ordernummer, en beskrivning av felet och gärna tydliga foton så hjälper vi dig vidare.",
+        a: "Du har 3 års reklamationsrätt enligt svensk konsumentköplag. Kontakta vår kundservice på support@noweste.com med ditt ordernummer, en beskrivning av felet och gärna tydliga foton så hjälper vi dig vidare.",
         link: { label: "Läs om reklamation", href: "/returns#complaint" },
       },
       {
         id: "hot-7",
         q: "Kan jag ändra eller avboka min beställning?",
-        a: "Du kan ändra leveransadress eller avboka din beställning så länge paketet inte har skickats. Kontakta support@NU75.se så snart som möjligt med ditt ordernummer. Har paketet redan skickats gäller 30 dagars öppet köp.",
+        a: "Du kan ändra leveransadress eller avboka din beställning så länge paketet inte har skickats. Kontakta support@noweste.com så snart som möjligt med ditt ordernummer. Har paketet redan skickats gäller 30 dagars öppet köp.",
       },
       {
         id: "hot-8",
         q: "Vem betalar för returfrakten?",
-        a: "Vid retur inom ramen för vår returpolicy står NU75 för returfrakten med en förbetald retursedel. Vid godkänd reklamation står NU75 för samtliga kostnader.",
+        a: "Vid retur inom ramen för vår returpolicy står Noweste för returfrakten med en förbetald retursedel. Vid godkänd reklamation står Noweste för samtliga kostnader.",
       },
       {
         id: "hot-9",
@@ -140,8 +140,8 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         id: "hot-10",
-        q: "Levererar NU75 utanför Sverige?",
-        a: "För närvarande levererar NU75 inom Sverige. Aktuella leveransalternativ och fraktkostnader visas alltid i kassan innan du slutför köpet.",
+        q: "Levererar Noweste utanför Sverige?",
+        a: "För närvarande levererar Noweste inom Sverige. Aktuella leveransalternativ och fraktkostnader visas alltid i kassan innan du slutför köpet.",
       },
     ],
   },
@@ -156,7 +156,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
         items: [
           {
             id: "ord-1",
-            q: "Hur lägger jag en beställning hos NU75?",
+            q: "Hur lägger jag en beställning hos Noweste?",
             a: "Välj önskade produkter och eventuella varianter (t.ex. färg eller storlek) och klicka på Lägg i varukorg. Gå sedan till varukorgen och vidare till kassan där du fyller i leveransuppgifter, väljer fraktmetod och slutför betalningen säkert via Stripe Checkout.",
           },
           {
@@ -167,7 +167,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           {
             id: "ord-3",
             q: "Inkluderar priserna moms?",
-            a: "Ja, alla priser på NU75 anges i svenska kronor (SEK) och inkluderar lagstadgad svensk moms. Eventuell fraktkostnad visas tydligt i kassan innan du bekräftar köpet.",
+            a: "Ja, alla priser på Noweste anges i svenska kronor (SEK) och inkluderar lagstadgad svensk moms. Eventuell fraktkostnad visas tydligt i kassan innan du bekräftar köpet.",
           },
         ],
       },
@@ -178,12 +178,12 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           {
             id: "ord-4",
             q: "Kan jag avboka min beställning efter att den lagts?",
-            a: "Ja, du kan avboka din beställning kostnadsfritt fram till dess att den har skickats. Kontakta support@NU75.se så snart som möjligt och ange ditt ordernummer.",
+            a: "Ja, du kan avboka din beställning kostnadsfritt fram till dess att den har skickats. Kontakta support@noweste.com så snart som möjligt och ange ditt ordernummer.",
           },
           {
             id: "ord-5",
             q: "Kan jag ändra leveransadress i efterhand?",
-            a: "Så länge paketet inte har överlämnats till fraktbolaget kan vår kundservice hjälpa dig att uppdatera leveransadressen. Mejla support@NU75.se med ordernummer och korrekt adress. När paketet väl är skickat kan adressen tyvärr inte ändras.",
+            a: "Så länge paketet inte har överlämnats till fraktbolaget kan vår kundservice hjälpa dig att uppdatera leveransadressen. Mejla support@noweste.com med ordernummer och korrekt adress. När paketet väl är skickat kan adressen tyvärr inte ändras.",
           },
         ],
       },
@@ -194,7 +194,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           {
             id: "ord-6",
             q: "Jag har inte fått någon orderbekräftelse — vad gör jag?",
-            a: "Kontrollera först din skräppost- eller kampanjmapp. Om du ändå inte hittar bekräftelsen, kontakta support@NU75.se med e-postadressen du använde vid köpet så hjälper vi dig att kontrollera beställningen.",
+            a: "Kontrollera först din skräppost- eller kampanjmapp. Om du ändå inte hittar bekräftelsen, kontakta support@noweste.com med e-postadressen du använde vid köpet så hjälper vi dig att kontrollera beställningen.",
           },
           {
             id: "ord-7",
@@ -233,13 +233,13 @@ const FAQ_CATEGORIES: FaqCategory[] = [
         items: [
           {
             id: "pay-3",
-            q: "Är det säkert att betala hos NU75?",
+            q: "Är det säkert att betala hos Noweste?",
             a: "Ja. All betalningsinformation överförs med SSL/TLS-kryptering via Stripe Checkout och vi sparar aldrig dina fullständiga kortuppgifter.",
           },
           {
             id: "pay-4",
             q: "Varför gick inte min betalning igenom?",
-            a: "En nekad betalning kan bero på otillräckligt saldo, att kortet inte är öppet för internetköp, felaktiga uppgifter eller avbruten BankID-verifiering. Kontrollera dina uppgifter och försök igen, eller kontakta din bank eller support@NU75.se om problemet kvarstår.",
+            a: "En nekad betalning kan bero på otillräckligt saldo, att kortet inte är öppet för internetköp, felaktiga uppgifter eller avbruten BankID-verifiering. Kontrollera dina uppgifter och försök igen, eller kontakta din bank eller support@noweste.com om problemet kvarstår.",
           },
         ],
       },
@@ -262,7 +262,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             id: "ship-2",
-            q: "Vilka leveranspartners använder NU75?",
+            q: "Vilka leveranspartners använder Noweste?",
             a: "Vi samarbetar med etablerade leveranspartners i Sverige: PostNord, DB Schenker, DHL och Early Bird.",
           },
         ],
@@ -302,7 +302,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           {
             id: "ship-7",
             q: "Vad gör jag om mitt paket är försenat eller skadat?",
-            a: "Kontrollera först spårningsstatus under Mina beställningar. Om leveransen är kraftigt försenad eller om paketet är skadat vid utlämning, kontakta support@NU75.se med ordernummer och gärna bilder på skadan.",
+            a: "Kontrollera först spårningsstatus under Mina beställningar. Om leveransen är kraftigt försenad eller om paketet är skadat vid utlämning, kontakta support@noweste.com med ordernummer och gärna bilder på skadan.",
           },
         ],
       },
@@ -319,19 +319,19 @@ const FAQ_CATEGORIES: FaqCategory[] = [
         items: [
           {
             id: "ret-1",
-            q: "Hur lång är returfristen hos NU75?",
-            a: "Utöver lagstadgad 14 dagars ångerrätt enligt distansavtalslagen erbjuder NU75 30 dagars öppet köp från den dag du mottagit din leverans.",
+            q: "Hur lång är returfristen hos Noweste?",
+            a: "Utöver lagstadgad 14 dagars ångerrätt enligt distansavtalslagen erbjuder Noweste 30 dagars öppet köp från den dag du mottagit din leverans.",
             link: { label: "Läs mer om retur & öppet köp", href: "/returns" },
           },
           {
             id: "ret-2",
             q: "Hur går en retur till steg för steg?",
-            a: "1) Anmäl returen under Mina beställningar eller via support@NU75.se med ditt ordernummer. 2) Du får en förbetald retursedel och instruktioner via e-post. 3) Packa varan oanvänd i originalskick (gärna i originalförpackning) med etiketter kvar. 4) Lämna in paketet hos ombud och spara inlämningskvittot.",
+            a: "1) Anmäl returen under Mina beställningar eller via support@noweste.com med ditt ordernummer. 2) Du får en förbetald retursedel och instruktioner via e-post. 3) Packa varan oanvänd i originalskick (gärna i originalförpackning) med etiketter kvar. 4) Lämna in paketet hos ombud och spara inlämningskvittot.",
           },
           {
             id: "ret-3",
             q: "Kostar det något att returnera?",
-            a: "Nej, NU75 står för returfrakten vid retur enligt vår returpolicy med förbetald retursedel.",
+            a: "Nej, Noweste står för returfrakten vid retur enligt vår returpolicy med förbetald retursedel.",
           },
         ],
       },
@@ -382,7 +382,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           {
             id: "comp-1",
             q: "Hur reklamerar jag en trasig eller felaktig produkt?",
-            a: "Kontakta kundservice på support@NU75.se och ange ditt ordernummer, en kort beskrivning av felet samt gärna bilder på produkten (och emballaget vid transportskada).",
+            a: "Kontakta kundservice på support@noweste.com och ange ditt ordernummer, en kort beskrivning av felet samt gärna bilder på produkten (och emballaget vid transportskada).",
             link: { label: "Läs om reklamation", href: "/returns#complaint" },
           },
           {
@@ -399,7 +399,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
           {
             id: "comp-3",
             q: "Vad händer vid en godkänd reklamation?",
-            a: "Vid godkänd reklamation står NU75 för samtliga kostnader. Du har rätt till avhjälpande (reparation), omleverans (ny vara), prisavdrag eller hävning av köpet enligt konsumentköplagen.",
+            a: "Vid godkänd reklamation står Noweste för samtliga kostnader. Du har rätt till avhjälpande (reparation), omleverans (ny vara), prisavdrag eller hävning av köpet enligt konsumentköplagen.",
           },
           {
             id: "comp-4",
@@ -421,14 +421,14 @@ const FAQ_CATEGORIES: FaqCategory[] = [
         items: [
           {
             id: "acc-1",
-            q: "Hur skapar jag ett konto hos NU75?",
+            q: "Hur skapar jag ett konto hos Noweste?",
             a: "Klicka på kontosymbolen i menyn och välj att registrera ett nytt konto med namn, e-postadress och lösenord. Därefter kan du se dina beställningar och hantera din önskelista.",
             link: { label: "Gå till Mitt konto", href: "/konto" },
           },
           {
             id: "acc-2",
             q: "Hur avslutar och raderar jag mitt konto?",
-            a: "Kontakta kundservice på support@NU75.se eller vår dataskyddskontakt på privacy@NU75.se för att begära radering av ditt konto i enlighet med GDPR.",
+            a: "Kontakta kundservice på support@noweste.com eller vår dataskyddskontakt på privacy@noweste.com för att begära radering av ditt konto i enlighet med GDPR.",
           },
         ],
       },
@@ -438,14 +438,14 @@ const FAQ_CATEGORIES: FaqCategory[] = [
         items: [
           {
             id: "acc-3",
-            q: "Hur hanterar NU75 mina personuppgifter och cookies?",
+            q: "Hur hanterar Noweste mina personuppgifter och cookies?",
             a: "Vi behandlar dina personuppgifter i enlighet med GDPR och säljer aldrig dina uppgifter vidare. Du kan läsa fullständiga detaljer i vår integritetspolicy och cookiepolicy.",
             link: { label: "Läs integritetspolicy", href: "/privacy" },
           },
           {
             id: "acc-4",
             q: "Hur avregistrerar jag mig från nyhetsbrevet?",
-            a: "Du kan när som helst avsluta din prenumeration via avregistreringslänken längst ner i nyhetsbrevet eller genom att kontakta support@NU75.se.",
+            a: "Du kan när som helst avsluta din prenumeration via avregistreringslänken längst ner i nyhetsbrevet eller genom att kontakta support@noweste.com.",
           },
         ],
       },
@@ -458,15 +458,15 @@ const FAQ_CATEGORIES: FaqCategory[] = [
     items: [
       {
         id: "sup-1",
-        q: "Hur kontaktar jag NU75:s kundservice?",
-        a: "Du når vår kundservice via kontaktformuläret på vår Kontakta oss-sida eller via e-post på support@NU75.se. Ange gärna ditt ordernummer om frågan gäller en beställning.",
+        q: "Hur kontaktar jag Nowestes kundservice?",
+        a: "Du når vår kundservice via kontaktformuläret på vår Kontakta oss-sida eller via e-post på support@noweste.com. Ange gärna ditt ordernummer om frågan gäller en beställning.",
         link: { label: "Gå till Kontakta oss", href: "/contact" },
       },
       {
         id: "sup-2",
         q: "Vart vänder jag mig för press-, karriär- eller partnerfrågor?",
-        a: "För media- och pressärenden: press@NU75.se. För karriär och spontanansökningar: careers@NU75.se. För samarbeten och partnerprogram: partners@NU75.se.",
-        link: { label: "Läs mer om NU75", href: "/about" },
+        a: "För media- och pressärenden: press@noweste.com. För karriär och spontanansökningar: careers@noweste.com. För samarbeten och partnerprogram: partners@noweste.com.",
+        link: { label: "Läs mer om Noweste", href: "/about" },
       },
     ],
   },
@@ -1217,11 +1217,11 @@ export default function FaqClient() {
                   E-postsupport
                 </p>
                 <a
-                  href="mailto:support@NU75.se"
+                  href="mailto:support@noweste.com"
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#222222] underline underline-offset-4 hover:opacity-70"
                 >
                   <Mail className="h-4 w-4" />
-                  support@NU75.se
+                  support@noweste.com
                 </a>
                 <p className="text-xs text-[#666666] mt-1.5">
                   Ange gärna ditt ordernummer vid frågor om en beställning.
@@ -1249,7 +1249,7 @@ export default function FaqClient() {
                     href="/about"
                     className="hover:text-[#222222] underline underline-offset-2"
                   >
-                    Om NU75
+                    Om Noweste
                   </Link>
                   <Link
                     href="/terms"

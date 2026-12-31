@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Globe, ShieldCheck } from "lucide-react";
-import Nu75Logo from "@/components/layout/Nu75Logo";
+import { ShieldCheck } from "lucide-react";
+import NowesteLogo from "@/components/layout/NowesteLogo";
+import { FooterLocaleBadge } from "@/components/layout/SheinLocaleSelector";
+import { useLocale } from "@/store/localeStore";
 
 interface SheinAuthShellProps {
   mode: "login" | "register";
@@ -13,7 +15,7 @@ interface SheinAuthShellProps {
 /**
  * Delad SHEIN-exakt inloggnings- och registreringsram för mobil och dator:
  * - Ren vit/ljusgrå yta, centrerad kortbredd (420px på dator, helbredd på mobil)
- * - NU75-ordmärke, grön trygghetsrad ("Dina uppgifter är skyddade")
+ * - Noweste-ordmärke, grön trygghetsrad ("Dina uppgifter är skyddade")
  * - Skarpa 0px-flikar för Logga in / Registrera (svart 2px understrykning)
  * - Google- och Facebook-knappar under "Eller"-avdelare
  * - Regionindikator och villkorslänkar längst ned
@@ -22,6 +24,7 @@ export default function SheinAuthShell({
   mode,
   children,
 }: SheinAuthShellProps) {
+  const { t } = useLocale();
   const [socialNotice, setSocialNotice] = useState<string | null>(null);
 
   return (
@@ -32,14 +35,14 @@ export default function SheinAuthShell({
           <Link
             href="/"
             className="inline-flex items-center justify-center text-[#000000] hover:opacity-85 transition-opacity"
-            aria-label="NU75"
+            aria-label="Noweste"
           >
-            <Nu75Logo className="h-[24px] sm:h-[26px] w-auto" />
+            <NowesteLogo className="h-[24px] sm:h-[26px] w-auto" />
           </Link>
 
           <div className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-[2px] bg-[#eff8ed] px-3 py-1.5 text-[12px] font-medium text-[#007d49]">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
-            <span>Dina uppgifter är skyddade</span>
+            <span>{t.dataProtected}</span>
           </div>
         </div>
 
@@ -47,7 +50,7 @@ export default function SheinAuthShell({
         <div className="bg-white sm:border sm:border-[#e5e5e5] sm:px-8 sm:py-7">
           {/* Rubrik */}
           <h1 className="text-center text-[18px] sm:text-[20px] font-bold tracking-tight text-[#222222] mb-5">
-            {mode === "login" ? "Logga in / Registrera" : "Skapa ditt konto"}
+            {mode === "login" ? t.signInOrRegister : t.createAccount}
           </h1>
 
           {/* SHEIN-flikar: Logga in | Registrera */}
@@ -60,7 +63,7 @@ export default function SheinAuthShell({
                   : "font-normal text-[#767676] hover:text-[#000000]"
               }`}
             >
-              Logga in
+              {t.signIn}
               {mode === "login" && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#000000]" />
               )}
@@ -73,7 +76,7 @@ export default function SheinAuthShell({
                   : "font-normal text-[#767676] hover:text-[#000000]"
               }`}
             >
-              Registrera
+              {t.createAccount}
               {mode === "register" && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#000000]" />
               )}
@@ -152,7 +155,7 @@ export default function SheinAuthShell({
           <div className="mt-6 text-center text-[12px] text-[#666666]">
             {mode === "login" ? (
               <>
-                Ny hos NU75?{" "}
+                Ny hos Noweste?{" "}
                 <Link
                   href="/auth/register"
                   className="font-bold text-[#000000] underline underline-offset-2 hover:text-[#fa6338] transition-colors"
@@ -176,12 +179,11 @@ export default function SheinAuthShell({
 
         {/* Region + Villkor (SHEIN-sidfot på auth-sidan) */}
         <div className="mt-5 text-center space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 text-[12px] text-[#666666]">
-            <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Sverige / SEK</span>
+          <div className="inline-flex items-center justify-center text-[12px]">
+            <FooterLocaleBadge />
           </div>
           <p className="text-[11px] leading-relaxed text-[#767676]">
-            Genom att fortsätta godkänner du NU75:s{" "}
+            Genom att fortsätta godkänner du Nowestes{" "}
             <Link
               href="/terms"
               className="text-[#2d68a8] underline underline-offset-2 hover:text-[#000000]"

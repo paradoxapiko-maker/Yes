@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { ensureOrderSchema, getOrderByIdentifier } from "@/lib/orders";
 import { createDeliveryForOrder } from "@/lib/deliveries";
 import { sendOrderConfirmationEmail } from "@/lib/email";
+import { sendOrderRecommendationsIfEligible } from "@/lib/emailMarketing";
+import { recordCouponRedemption } from "@/lib/coupons";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2026-11-18.endive",
@@ -60,17 +62,34 @@ export async function POST(request: NextRequest) {
 
     // Kontrollera om order redan skapats för denna session
     const existingOrder = await db.execute({
-      sql: `SELECT order_number, total, customer_email, customer_name FROM orders WHERE payment_intent_id = ?`,
+      sql: `SELECT user_id, order_number, total, customer_email, customer_name FROM orders WHERE payment_intent_id = ?`,
       args: [session.payment_intent as string],
     });
 
     if (existingOrder.rows.length > 0) {
       const order = existingOrder.rows[0];
+      const existingOrderNumber = order.order_number as string;
+      const existingEmail = order.customer_email as string;
+      const existingCustomerName = order.customer_name as string;
+      if (existingEmail) {
+        try {
+          await sendOrderRecommendationsIfEligible({
+            orderNumber: existingOrderNumber,
+            userId: (order.user_id as string) || null,
+            email: existingEmail,
+            customerName: existingCustomerName,
+            stripeSessionId: session.id,
+            paymentIntentId: (session.payment_intent as string) || null,
+          });
+        } catch (recError) {
+          console.error("Post-order recommendation email error:", recError);
+        }
+      }
       return NextResponse.json({
-        orderNumber: order.order_number as string,
+        orderNumber: existingOrderNumber,
         total: Number(order.total),
-        email: order.customer_email as string,
-        customerName: order.customer_name as string,
+        email: existingEmail,
+        customerName: existingCustomerName,
       });
     }
 
@@ -156,7 +175,9 @@ export async function POST(request: NextRequest) {
       (sum, [productId, quantity]) => sum + productMap.get(productId)!.price * quantity,
       0
     );
-    const shipping = total - subtotal;
+    const couponCode = metadata.couponCode?.trim() || null;
+    const couponDeductionSek = Number(metadata.couponDeductionSek ?? 0) || 0;
+    const shipping = Math.max(0, total + couponDeductionSek - subtotal);
 
     await ensureOrderSchema();
 
@@ -220,6 +241,16 @@ export async function POST(request: NextRequest) {
 
     await db.batch(statements, "write");
 
+    if (couponCode && couponDeductionSek > 0) {
+      await recordCouponRedemption({
+        code: couponCode,
+        orderRef: (session.payment_intent as string) || session.id || orderNumber,
+        email: email.trim(),
+        subtotalSek: subtotal,
+        deductedSek: couponDeductionSek,
+      });
+    }
+
     // Skapa leverans med unikt leveransnummer för orderspårning
     let deliveryNumber: string | undefined;
     try {
@@ -255,6 +286,21 @@ export async function POST(request: NextRequest) {
     } catch (emailError) {
       // Logga fel men låt inte e-postfel stoppa orderprocessen
       console.error("Email sending error:", emailError);
+    }
+
+    // Skicka automatiskt varierade produktrekommendationer efter bekräftad beställning
+    try {
+      await sendOrderRecommendationsIfEligible({
+        orderNumber,
+        userId: orderUserId,
+        email: email.trim(),
+        customerName,
+        stripeSessionId: session.id,
+        paymentIntentId: (session.payment_intent as string) || null,
+        purchasedProductIds: [...quantities.keys()],
+      });
+    } catch (recError) {
+      console.error("Post-order recommendation email error:", recError);
     }
 
     const response = NextResponse.json({

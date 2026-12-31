@@ -14,7 +14,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Retur och reklamation",
   description:
-    "Information om NU75:s ångerrätt, 30 dagars öppet köp, returprocess, återbetalningar och 3 års reklamationsrätt enligt konsumentköplagen.",
+    "Information om Nowestes ångerrätt, 30 dagars öppet köp, returprocess, återbetalningar och 3 års reklamationsrätt enligt konsumentköplagen.",
 };
 
 const TOC_ITEMS = [
@@ -31,7 +31,7 @@ const RETURN_STEPS = [
     step: "1",
     title: "Anmäl din retur",
     description:
-      "Logga in på ditt konto och gå till Mina beställningar, eller kontakta kundservice på support@NU75.se med ditt ordernummer och vilka varor du vill returnera.",
+      "Logga in på ditt konto och gå till Mina beställningar, eller kontakta kundservice på support@noweste.com med ditt ordernummer och vilka varor du vill returnera.",
   },
   {
     step: "2",
@@ -85,7 +85,7 @@ const REFUND_TABLE = [
 const RETURN_FAQ = [
   {
     q: "Vem betalar för returfrakten?",
-    a: "Vid retur inom ramen för vår returpolicy står NU75 för returfrakten med förbetald retursedel. Vid godkänd reklamation står NU75 för samtliga kostnader.",
+    a: "Vid retur inom ramen för vår returpolicy står Noweste för returfrakten med förbetald retursedel. Vid godkänd reklamation står Noweste för samtliga kostnader.",
   },
   {
     q: "Kan jag byta en vara mot en annan storlek eller färg?",
@@ -96,12 +96,12 @@ const RETURN_FAQ = [
     a: "Återbetalningen initieras så snart din retur har mottagits och godkänts. Beroende på betalningsmetod och din bank syns beloppet normalt inom 3–10 arbetsdagar.",
   },
   {
-    q: "Hur vet jag att NU75 har mottagit min retur?",
+    q: "Hur vet jag att Noweste har mottagit min retur?",
     a: "Du får en e-postbekräftelse så snart vi har mottagit och behandlat din retur.",
   },
   {
     q: "Vad gör jag om jag fått en trasig eller felaktig vara?",
-    a: "Kontakta vår kundservice på support@NU75.se så snart du upptäcker felet. Bifoga ordernummer, en kort beskrivning och gärna foton på felet så hanterar vi din reklamation.",
+    a: "Kontakta vår kundservice på support@noweste.com så snart du upptäcker felet. Bifoga ordernummer, en kort beskrivning och gärna foton på felet så hanterar vi din reklamation.",
   },
 ];
 
@@ -136,7 +136,7 @@ export default function ReturnsPage() {
           <p className="mt-2.5 text-sm text-[#666666] max-w-[680px] mx-auto">
             Här hittar du fullständig information om din ångerrätt, 30 dagars
             öppet köp, hur en retur går till, återbetalningar samt reklamation
-            hos NU75.
+            hos Noweste.
           </p>
 
           {/* Key Highlights Bar */}
@@ -222,13 +222,13 @@ export default function ReturnsPage() {
 
             <div className="border border-[#222222] bg-[#fafafa] p-5">
               <p className="text-xs font-bold uppercase tracking-wider text-[#007d49] mb-1.5">
-                NU75:s returpolicy
+                Nowestes returpolicy
               </p>
               <h3 className="text-base font-bold text-[#222222] mb-2">
                 30 dagars öppet köp
               </h3>
               <p className="text-sm text-[#666666] leading-relaxed">
-                Utöver din lagstadgade ångerrätt erbjuder NU75 30 dagars öppet
+                Utöver din lagstadgade ångerrätt erbjuder Noweste 30 dagars öppet
                 köp från mottagen leverans. Varan ska vara oanvänd, i
                 originalskick med alla etiketter kvar och gärna i
                 originalförpackning.
@@ -338,7 +338,7 @@ export default function ReturnsPage() {
                     Betalningsmetod
                   </th>
                   <th className="py-3.5 px-4 font-bold border-r border-white/15">
-                    NU75 hantering
+                    Noweste hantering
                   </th>
                   <th className="py-3.5 px-4 font-bold">
                     Beräknad återbetalningstid
@@ -390,10 +390,10 @@ export default function ReturnsPage() {
               <li>
                 Skicka e-post till{" "}
                 <a
-                  href="mailto:support@NU75.se"
+                  href="mailto:support@noweste.com"
                   className="font-semibold text-[#222222] underline underline-offset-2"
                 >
-                  support@NU75.se
+                  support@noweste.com
                 </a>{" "}
                 och ange ditt ordernummer.
               </li>
@@ -403,7 +403,7 @@ export default function ReturnsPage() {
               </li>
               <li>
                 Vi återkommer med besked om hur vi går vidare. Vid godkänd
-                reklamation står NU75 för alla kostnader och du har rätt till
+                reklamation står Noweste för alla kostnader och du har rätt till
                 avhjälpande, omleverans, prisavdrag eller hävning enligt
                 konsumentköplagen.
               </li>
@@ -469,11 +469,11 @@ export default function ReturnsPage() {
           </div>
           <div className="flex flex-wrap gap-3 w-full sm:w-auto">
             <a
-              href="mailto:support@NU75.se"
+              href="mailto:support@noweste.com"
               className="inline-flex items-center justify-center gap-2 bg-[#222222] text-white px-6 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-black transition-colors flex-1 sm:flex-none"
             >
               <Mail className="h-4 w-4" />
-              support@NU75.se
+              support@noweste.com
             </a>
             <Link
               href="/contact"

@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import type { Category, Product } from "@/types";
+import SheinEmptyProductsState from "@/components/product/SheinEmptyProductsState";
+import { useLocale } from "@/store/localeStore";
 
 export const RECENT_SEARCHES_KEY = "nu75_recent_searches";
 const MAX_RECENT = 10;
@@ -78,7 +80,7 @@ let productsPromise: Promise<Product[]> | null = null;
 async function loadProductsForSearch(): Promise<Product[]> {
   if (cachedProducts) return cachedProducts;
   if (!productsPromise) {
-    productsPromise = fetch("/api/products")
+    productsPromise = fetch("/api/products?compact=1")
       .then((res) => (res.ok ? (res.json() as Promise<Product[]>) : []))
       .then((data) => {
         cachedProducts = Array.isArray(data) ? data : [];
@@ -129,13 +131,17 @@ function HighlightedSuggestion({
 
 function useSheinSearchData(categories: Category[], enabled: boolean) {
   const [products, setProducts] = useState<Product[]>(cachedProducts ?? []);
+  const [loaded, setLoaded] = useState<boolean>(cachedProducts !== null);
   const [recent, setRecent] = useState<string[]>([]);
 
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     loadProductsForSearch().then((data) => {
-      if (active) setProducts(data);
+      if (active) {
+        setProducts(data);
+        setLoaded(true);
+      }
     });
     return () => {
       active = false;
@@ -202,6 +208,7 @@ function useSheinSearchData(categories: Category[], enabled: boolean) {
   );
 
   return {
+    loaded,
     recent,
     refreshRecent,
     recordSearch,
@@ -217,12 +224,13 @@ function ProductSuggestionList({
   products: Product[];
   onSelect: () => void;
 }) {
+  const { formatPrice, t } = useLocale();
   if (products.length === 0) return null;
 
   return (
     <div className="border-t border-[#f0f0f0] px-3.5 py-3">
       <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#767676]">
-        Relevanta produkter
+        {t.relevantProducts}
       </p>
       <ul className="space-y-1.5">
         {products.map((product) => {
@@ -265,11 +273,11 @@ function ProductSuggestionList({
                         hasDiscount ? "text-[#fa6338]" : "text-[#222222]"
                       }`}
                     >
-                      {product.price.toLocaleString("sv-SE")} kr
+                      {formatPrice(product.price)}
                     </span>
                     {hasDiscount && (
                       <span className="text-[11px] text-[#959595] line-through">
-                        {product.compare_price!.toLocaleString("sv-SE")} kr
+                        {formatPrice(product.compare_price!)}
                       </span>
                     )}
                   </div>
@@ -297,6 +305,7 @@ export function SheinDesktopSearchBar({
   categories: Category[];
 }) {
   const router = useRouter();
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -304,6 +313,7 @@ export function SheinDesktopSearchBar({
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const {
+    loaded,
     recent,
     refreshRecent,
     recordSearch,
@@ -375,9 +385,9 @@ export function SheinDesktopSearchBar({
   const hasQuery = q.trim().length > 0;
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-[530px]">
+    <div ref={containerRef} className="relative w-full max-w-[600px]">
       <form onSubmit={handleSubmit}>
-        <div className="flex items-center h-[38px] bg-white rounded-none border border-[#222222] pr-[3px]">
+        <div className="flex items-center h-[38px] bg-white rounded-none border border-[#222222] focus-within:border-[#000000] pr-[3px] transition-colors">
           <input
             ref={inputRef}
             type="text"
@@ -395,7 +405,7 @@ export function SheinDesktopSearchBar({
               setOpen(true);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Sök produkter, märken..."
+            placeholder={t.searchPlaceholder}
             aria-label="Sök produkter"
             autoComplete="off"
             className="flex-1 h-full pl-3 pr-2 text-[13px] text-[#222222] placeholder-[#767676] outline-none bg-transparent min-w-0"
@@ -434,13 +444,13 @@ export function SheinDesktopSearchBar({
                 <div>
                   <div className="mb-2.5 flex items-center justify-between">
                     <h3 className="text-[16px] font-normal text-[#222222]">
-                      Senaste sökning
+                      {t.recentSearches}
                     </h3>
                     <button
                       type="button"
                       onClick={removeHistory}
-                      aria-label="Rensa tidigare sökningar"
-                      title="Rensa tidigare sökningar"
+                      aria-label={t.clear}
+                      title={t.clear}
                       className="flex h-6 w-6 items-center justify-center text-[#666666] hover:text-[#000000] transition-colors cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -464,7 +474,7 @@ export function SheinDesktopSearchBar({
               {/* Sök och hitta (Populära & trendande sökningar) */}
               <div>
                 <h3 className="mb-2.5 text-[16px] font-normal text-[#222222]">
-                  Sök och hitta
+                  {t.searchAndDiscover}
                 </h3>
                 <div className="flex flex-wrap gap-2.5">
                   {HOT_SEARCH_TERMS.map(({ term, hot }) => (
@@ -523,6 +533,17 @@ export function SheinDesktopSearchBar({
                 }}
               />
 
+              {/* Tomt läge i dropdown när inga förslag eller produkter matchar */}
+              {loaded &&
+                textSuggestions.length === 0 &&
+                productMatches.length === 0 && (
+                  <SheinEmptyProductsState
+                    compact
+                    title={t.noProductsFound}
+                    subtitle={`"${q.trim()}"`}
+                  />
+                )}
+
               {/* Visa alla sökresultat */}
               <button
                 type="button"
@@ -530,7 +551,7 @@ export function SheinDesktopSearchBar({
                 className="flex w-full items-center justify-between border-t border-[#f0f0f0] px-3.5 py-2.5 text-[12px] font-semibold text-[#222222] hover:bg-[#f6f6f6] transition-colors cursor-pointer"
               >
                 <span className="truncate">
-                  Sök efter &quot;{q.trim()}&quot;
+                  {t.showAllSearchResultsFor} &quot;{q.trim()}&quot;
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#666666]" />
               </button>
@@ -547,21 +568,48 @@ export function SheinDesktopSearchBar({
    ═══════════════════════════════════════════════════════════════════════ */
 export function SheinMobileSearchBar({
   categories,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }: {
   categories: Category[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useLocale();
   const overlayInputRef = useRef<HTMLInputElement>(null);
-  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const overlayOpen = controlledOpen ?? internalOpen;
+  const setOverlayOpen = useCallback(
+    (next: boolean) => {
+      if (onOpenChange) {
+        onOpenChange(next);
+      } else {
+        setInternalOpen(next);
+      }
+    },
+    [onOpenChange]
+  );
   const [q, setQ] = useState("");
+  const [hotIdx, setHotIdx] = useState(0);
 
   const {
+    loaded,
     recent,
     refreshRecent,
     recordSearch,
     removeHistory,
     computeSuggestions,
   } = useSheinSearchData(categories, overlayOpen);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHotIdx((prev) => (prev + 1) % HOT_SEARCH_TERMS.length);
+    }, 3600);
+    return () => clearInterval(timer);
+  }, []);
 
   const { textSuggestions, productMatches } = useMemo(
     () => computeSuggestions(q),
@@ -570,6 +618,7 @@ export function SheinMobileSearchBar({
 
   useEffect(() => {
     if (overlayOpen) {
+      refreshRecent();
       document.body.style.overflow = "hidden";
       const timer = setTimeout(() => overlayInputRef.current?.focus(), 40);
       return () => {
@@ -577,7 +626,7 @@ export function SheinMobileSearchBar({
         document.body.style.overflow = "";
       };
     }
-  }, [overlayOpen]);
+  }, [overlayOpen, refreshRecent]);
 
   const openOverlay = () => {
     refreshRecent();
@@ -599,23 +648,26 @@ export function SheinMobileSearchBar({
   };
 
   const hasQuery = q.trim().length > 0;
+  const rotatingPlaceholder = HOT_SEARCH_TERMS[hotIdx]?.term ?? t.searchPlaceholder;
 
   return (
     <>
-      {/* Kompakt SHEIN pill-sökfält i mobilheadern */}
-      <button
-        type="button"
-        onClick={openOverlay}
-        aria-label="Öppna sök"
-        className="flex flex-1 min-w-0 items-center h-[34px] bg-white border border-[#222222] rounded-full overflow-hidden pr-[2px] text-left cursor-pointer"
-      >
-        <span className="flex-1 pl-3.5 pr-2 text-[13px] text-[#767676] truncate">
-          {q || "Sök produkter, märken..."}
-        </span>
-        <span className="flex items-center justify-center bg-[#222222] text-white w-[42px] h-[28px] rounded-full shrink-0">
-          <Search className="h-4 w-4" strokeWidth={2} />
-        </span>
-      </button>
+      {/* Kompakt SHEIN inline-sökfält i mobilheadern (6px radius, 1.5px #222 ram, roterande sökord) */}
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={openOverlay}
+          aria-label="Öppna sök"
+          className="flex flex-1 min-w-0 items-center h-[34px] bg-white border-[1.5px] border-[#222222] rounded-[6px] overflow-hidden pr-[2px] text-left cursor-pointer"
+        >
+          <span className="flex-1 pl-3 pr-2 text-[13px] text-[#222222] truncate">
+            {q || rotatingPlaceholder}
+          </span>
+          <span className="flex items-center justify-center bg-[#222222] text-white w-[40px] h-[28px] rounded-[4px] shrink-0">
+            <Search className="h-4 w-4" strokeWidth={2.1} />
+          </span>
+        </button>
+      )}
 
       {/* SHEIN helskärms-sökvy på mobil */}
       {overlayOpen && (
@@ -643,7 +695,7 @@ export function SheinMobileSearchBar({
                   type="search"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Sök produkter, märken..."
+                  placeholder={t.searchPlaceholder}
                   autoComplete="off"
                   className="flex-1 h-full pl-3.5 pr-1.5 text-[14px] text-[#222222] placeholder-[#767676] outline-none bg-transparent min-w-0 [&::-webkit-search-cancel-button]:hidden"
                 />
@@ -681,12 +733,12 @@ export function SheinMobileSearchBar({
                   <section>
                     <div className="mb-3 flex items-center justify-between">
                       <h2 className="text-[15px] font-bold text-[#000000]">
-                        Senaste sökning
+                        {t.recentSearches}
                       </h2>
                       <button
                         type="button"
                         onClick={removeHistory}
-                        aria-label="Rensa tidigare sökningar"
+                        aria-label={t.clear}
                         className="flex h-7 w-7 items-center justify-center text-[#222222] cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
@@ -709,7 +761,7 @@ export function SheinMobileSearchBar({
 
                 <section>
                   <h2 className="mb-3 text-[15px] font-bold text-[#000000]">
-                    Sök och hitta
+                    {t.searchAndDiscover}
                   </h2>
                   <div className="flex flex-wrap gap-2">
                     {HOT_SEARCH_TERMS.map(({ term, hot }) => (
@@ -761,13 +813,23 @@ export function SheinMobileSearchBar({
                   }}
                 />
 
+                {loaded &&
+                  textSuggestions.length === 0 &&
+                  productMatches.length === 0 && (
+                    <SheinEmptyProductsState
+                      compact
+                      title={t.noProductsFound}
+                      subtitle={`"${q.trim()}"`}
+                    />
+                  )}
+
                 <button
                   type="button"
                   onClick={() => executeSearch(q)}
                   className="flex w-full items-center justify-between border-t border-[#f0f0f0] px-4 py-3.5 text-[13px] font-bold text-[#222222] active:bg-[#f6f6f6] cursor-pointer"
                 >
                   <span className="truncate">
-                    Visa alla sökresultat för &quot;{q.trim()}&quot;
+                    {t.showAllSearchResultsFor} &quot;{q.trim()}&quot;
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-[#666666]" />
                 </button>

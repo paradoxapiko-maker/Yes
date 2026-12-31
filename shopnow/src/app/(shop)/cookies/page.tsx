@@ -18,25 +18,25 @@ export default function CookiesPage() {
           name: 'session_id',
           purpose: 'Håller dig inloggad under ditt besök',
           duration: 'Session (raderas när du stänger webbläsaren)',
-          provider: 'NU75'
+          provider: 'Noweste'
         },
         {
           name: 'cart_token',
           purpose: 'Sparar produkter i din varukorg',
           duration: '30 dagar',
-          provider: 'NU75'
+          provider: 'Noweste'
         },
         {
           name: 'csrf_token',
           purpose: 'Säkerhet mot cross-site request forgery-attacker',
           duration: 'Session',
-          provider: 'NU75'
+          provider: 'Noweste'
         },
         {
           name: 'cookie_consent',
           purpose: 'Sparar dina cookie-inställningar',
           duration: '12 månader',
-          provider: 'NU75'
+          provider: 'Noweste'
         }
       ]
     },
@@ -51,25 +51,25 @@ export default function CookiesPage() {
           name: 'language_pref',
           purpose: 'Kommer ihåg ditt språkval',
           duration: '12 månader',
-          provider: 'NU75'
+          provider: 'Noweste'
         },
         {
           name: 'currency_pref',
           purpose: 'Kommer ihåg din valutainställning',
           duration: '12 månader',
-          provider: 'NU75'
+          provider: 'Noweste'
         },
         {
           name: 'recently_viewed',
           purpose: 'Sparar produkter du nyligen tittat på',
           duration: '30 dagar',
-          provider: 'NU75'
+          provider: 'Noweste'
         },
         {
           name: 'wishlist_items',
           purpose: 'Sparar produkter på din önskelista',
           duration: '90 dagar',
-          provider: 'NU75'
+          provider: 'Noweste'
         }
       ]
     },
@@ -265,7 +265,7 @@ export default function CookiesPage() {
               </div>
               <div className="space-y-4 text-sm text-[#666] leading-relaxed">
                 <p>
-                  NU75 använder cookies för att ge dig en bättre och mer personlig upplevelse 
+                  Noweste använder cookies för att ge dig en bättre och mer personlig upplevelse 
                   när du besöker vår webbplats. Vi använder cookies för följande ändamål:
                 </p>
 
@@ -352,7 +352,7 @@ export default function CookiesPage() {
                     <div className="border-l-4 border-[#e8485a] pl-4">
                       <h4 className="font-semibold text-[#222] mb-1">Förstapartscookies</h4>
                       <p>
-                        Cookies som sätts direkt av vår webbplats (NU75.se). Vi har full kontroll 
+                        Cookies som sätts direkt av vår webbplats (noweste.com). Vi har full kontroll 
                         över dessa cookies och hur de används.
                       </p>
                     </div>
@@ -744,7 +744,7 @@ export default function CookiesPage() {
                   <p className="font-semibold text-[#222] mb-2">Do Not Track</p>
                   <p>
                     Vissa webbläsare har en "Do Not Track" (DNT)-funktion som skickar en signal till 
-                    webbplatser att du inte vill bli spårad. NU75 respekterar DNT-signaler och 
+                    webbplatser att du inte vill bli spårad. Noweste respekterar DNT-signaler och 
                     anpassar vår användning av spårningscookies därefter.
                   </p>
                 </div>
@@ -767,8 +767,8 @@ export default function CookiesPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                       <p className="font-semibold text-[#222] mb-2">E-post</p>
-                      <a href="mailto:privacy@NU75.se" className="text-[#e8485a] hover:underline">
-                        privacy@NU75.se
+                      <a href="mailto:privacy@noweste.com" className="text-[#e8485a] hover:underline">
+                        privacy@noweste.com
                       </a>
                     </div>
 
@@ -780,7 +780,7 @@ export default function CookiesPage() {
 
                     <div className="md:col-span-2">
                       <p className="font-semibold text-[#222] mb-2">Postadress</p>
-                      <p>NU75 AB</p>
+                      <p>Noweste AB</p>
                       <p>Dataskydd/Cookie-frågor</p>
                       <p>Modevägen 123</p>
                       <p>114 51 Stockholm, Sverige</p>

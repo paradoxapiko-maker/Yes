@@ -5,6 +5,10 @@ import {
   hiddenSlugsSqlPlaceholders,
 } from "@/lib/hiddenProducts";
 import { diversifyProducts } from "@/lib/productVariation";
+import {
+  normalizeProductBrandName,
+  normalizeProductDescription,
+} from "@/lib/brandNormalization";
 import MenuClient from "@/components/layout/MenuClient";
 import type { Category, Product, ProductImage } from "@/types";
 
@@ -67,9 +71,9 @@ async function getMenuData(): Promise<{
 
     const products: Product[] = prodResult.rows.map((row) => ({
       id: row.id as string,
-      name: row.name as string,
+      name: normalizeProductBrandName(row.name as string),
       slug: row.slug as string,
-      description: row.description as string | null,
+      description: normalizeProductDescription(row.description as string | null),
       price: row.price as number,
       compare_price: row.compare_price as number | null,
       stock: row.stock as number,

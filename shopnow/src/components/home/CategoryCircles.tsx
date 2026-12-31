@@ -27,6 +27,7 @@ import {
   SHEIN_CIRCLE_SHAPE_STYLE,
   type CategoryTile,
 } from "@/lib/categoryTiles";
+import { useLocale } from "@/store/localeStore";
 
 /* Ikonnamn som lagras i databasens kategori-fält mappas till lucide-ikoner */
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -64,12 +65,14 @@ interface ScrollState {
 }
 
 function CircleItem({ tile }: { tile: CategoryTile }) {
+  const { translateCategory } = useLocale();
   const FallbackIcon = (tile.icon && ICON_MAP[tile.icon]) || ShoppingBag;
+  const label = translateCategory(tile.name);
 
   return (
     <Link
       href={tile.href}
-      aria-label={tile.name}
+      aria-label={label}
       className="flex flex-col items-center w-full max-w-[110px] mt-4 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
     >
       <span
@@ -102,7 +105,7 @@ function CircleItem({ tile }: { tile: CategoryTile }) {
         className="mt-2 w-full text-center font-normal text-black break-words line-clamp-2 text-[11px] leading-[1.45] h-[2.9em] sm:text-[13px] min-[1081px]:text-base min-[1081px]:leading-[1.45rem] min-[1081px]:h-[2.9rem]"
         style={FONT_STACK}
       >
-        {tile.name}
+        {label}
       </span>
     </Link>
   );

@@ -1,6 +1,10 @@
 import { createClient, type Client, type Row } from "@libsql/client";
 import type { Category, Product, ProductImage } from "@/types";
 import { isCircleCategorySlug, matchesCircleCategory } from "@/lib/circleCategories";
+import {
+  normalizeProductBrandName,
+  normalizeProductDescription,
+} from "@/lib/brandNormalization";
 
 interface DoxaVariantRaw {
   sku?: string;
@@ -38,6 +42,25 @@ export interface DoxaProductQueryOptions {
 const DEFAULT_USD_TO_SEK = 10.5;
 const DEFAULT_EUR_TO_SEK = 11.4;
 const DEFAULT_IN_STOCK_FALLBACK = 99;
+const DOXA_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minuter (färsk)
+const DOXA_STALE_TTL_MS = 30 * 60 * 1000; // 30 minuter (stale-while-revalidate)
+
+interface CachedDoxaEntry {
+  product: Product;
+  rawCategory: string;
+  rawName: string;
+}
+
+interface DoxaGlobalCache {
+  entries: CachedDoxaEntry[];
+  expiresAt: number;
+  staleUntil: number;
+}
+
+const globalForDoxa = globalThis as typeof globalThis & {
+  __doxaListCache?: DoxaGlobalCache;
+  __doxaListInFlight?: Promise<CachedDoxaEntry[]> | null;
+};
 
 let cachedClient: Client | null | undefined;
 
@@ -183,14 +206,16 @@ function mapDoxaRowToProduct(
 ): Product {
   const numericId = String(row.id);
   const productId = `doxa-${numericId}`;
-  const name = String(row.name ?? "").trim() || `Produkt ${numericId}`;
+  const rawName = String(row.name ?? "").trim() || `Produkt ${numericId}`;
+  const name = normalizeProductBrandName(rawName);
   const sku =
     typeof row.sku === "string" && row.sku.trim() ? row.sku.trim() : null;
   const slug = buildProductSlug(row);
-  const description =
+  const rawDescription =
     typeof row.description === "string" && row.description.trim()
       ? row.description.trim()
       : null;
+  const description = normalizeProductDescription(rawDescription);
 
   const rawCategory =
     typeof row.category === "string" && row.category.trim()
@@ -226,6 +251,7 @@ function mapDoxaRowToProduct(
   };
 
   pushUrl(row.main_image);
+  pushUrl(row.hover_image);
   for (const img of rawImages) pushUrl(img);
   if (imageUrls.length === 0) {
     for (const thumb of rawThumbnails) pushUrl(thumb);
@@ -423,12 +449,13 @@ function mapDoxaRowToProduct(
   };
 }
 
-function matchesCategoryFilter(row: Row, categorySlug: string): boolean {
+function matchesCategoryFilter(
+  rawCategory: string,
+  name: string,
+  categorySlug: string
+): boolean {
   const requested = slugify(categorySlug);
   if (!requested) return true;
-
-  const rawCategory = typeof row.category === "string" ? row.category : "";
-  const name = typeof row.name === "string" ? row.name : "";
 
   if (isCircleCategorySlug(requested)) {
     return matchesCircleCategory(requested, name, rawCategory);
@@ -438,6 +465,72 @@ function matchesCategoryFilter(row: Row, categorySlug: string): boolean {
   const mappedSlug = resolveShopCategorySlug(rawCategory);
 
   return requested === mappedSlug || requested === rawSlug;
+}
+
+async function loadDoxaListEntries(client: Client): Promise<CachedDoxaEntry[]> {
+  const now = Date.now();
+  const cached = globalForDoxa.__doxaListCache;
+  if (cached && cached.expiresAt > now) {
+    return cached.entries;
+  }
+
+  if (globalForDoxa.__doxaListInFlight) {
+    return cached && cached.staleUntil > now
+      ? cached.entries
+      : globalForDoxa.__doxaListInFlight;
+  }
+
+  const promise = (async () => {
+    try {
+      // Hämta endast lätta listkolumner (undviker ~25 MB variants_json/images_json/thumbnails_json/description)
+      const result = await client.execute(`
+        SELECT
+          id,
+          name,
+          slug,
+          category,
+          price,
+          currency,
+          sku,
+          COALESCE(
+            NULLIF(TRIM(main_image), ''),
+            CASE WHEN json_valid(images_json) THEN json_extract(images_json, '$[0]') END,
+            CASE WHEN json_valid(thumbnails_json) THEN json_extract(thumbnails_json, '$[0]') END
+          ) AS main_image,
+          CASE WHEN json_valid(images_json) THEN json_extract(images_json, '$[1]') END AS hover_image,
+          colors_json,
+          sizes_json,
+          attributes_json,
+          created_at,
+          updated_at
+        FROM products
+        ORDER BY created_at DESC, id DESC
+      `);
+
+      const entries: CachedDoxaEntry[] = result.rows.map((row) => ({
+        product: mapDoxaRowToProduct(row, false),
+        rawCategory: typeof row.category === "string" ? row.category : "",
+        rawName: typeof row.name === "string" ? row.name : "",
+      }));
+
+      const doneAt = Date.now();
+      globalForDoxa.__doxaListCache = {
+        entries,
+        expiresAt: doneAt + DOXA_CACHE_TTL_MS,
+        staleUntil: doneAt + DOXA_STALE_TTL_MS,
+      };
+      return entries;
+    } finally {
+      globalForDoxa.__doxaListInFlight = null;
+    }
+  })();
+
+  globalForDoxa.__doxaListInFlight = promise;
+  if (cached && cached.staleUntil > now) {
+    promise.catch(() => {});
+    return cached.entries;
+  }
+  return promise;
 }
 
 /**
@@ -455,23 +548,52 @@ export async function getDoxaProducts(
   if (!client) return [];
 
   try {
-    const result = await client.execute(
-      `SELECT * FROM products ORDER BY created_at DESC, id DESC`
-    );
+    if (options.includeAllVariants) {
+      const result = await client.execute(
+        `SELECT * FROM products ORDER BY created_at DESC, id DESC`
+      );
+      const products: Product[] = [];
+      for (const row of result.rows) {
+        const rawCategory = typeof row.category === "string" ? row.category : "";
+        const rawName = typeof row.name === "string" ? row.name : "";
+        if (
+          options.categorySlug &&
+          !matchesCategoryFilter(rawCategory, rawName, options.categorySlug)
+        ) {
+          continue;
+        }
+        const product = mapDoxaRowToProduct(row, true);
+        if (options.featured && product.is_featured !== 1) continue;
+        if (
+          options.sale &&
+          !(
+            product.compare_price !== null &&
+            product.compare_price > product.price
+          )
+        ) {
+          continue;
+        }
+        products.push(product);
+      }
+      return products;
+    }
 
+    const entries = await loadDoxaListEntries(client);
     const products: Product[] = [];
-    for (const row of result.rows) {
+
+    for (const entry of entries) {
       if (
         options.categorySlug &&
-        !matchesCategoryFilter(row, options.categorySlug)
+        !matchesCategoryFilter(
+          entry.rawCategory,
+          entry.rawName,
+          options.categorySlug
+        )
       ) {
         continue;
       }
 
-      const product = mapDoxaRowToProduct(
-        row,
-        Boolean(options.includeAllVariants)
-      );
+      const { product } = entry;
 
       if (options.featured && product.is_featured !== 1) {
         continue;

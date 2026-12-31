@@ -16,6 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { Product } from "@/types";
+import { useLocale } from "@/store/localeStore";
 import ProductImageGallery from "./ProductImageGallery";
 import AddToCartButton from "./AddToCartButton";
 import ProductReviews from "./ProductReviews";
@@ -46,6 +47,8 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
   const [selectedSize, setSelectedSize] = useState<string | null>(product.size);
   const [activeStock, setActiveStock] = useState<number>(product.stock);
   const [skuCopied, setSkuCopied] = useState(false);
+  const { formatPrice, formatPriceParts, t, translateCategory } = useLocale();
+  const priceParts = formatPriceParts(product.price);
 
   const handleSelectionChange = useCallback(
     (sel: { color: string | null; size: string | null; stock: number }) => {
@@ -108,139 +111,236 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
   return (
     <>
       {/* ── SHEIN 2-Column Desktop (730fr / 420fr) + Single-Column Mobile ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,730fr)_minmax(0,420fr)] lg:gap-x-[48px] gap-y-6 lg:gap-y-10 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,730fr)_minmax(0,420fr)] lg:gap-x-[48px] gap-y-3 lg:gap-y-10 items-start">
         {/* ── 1. GALLERY (Left Column Row 1 on Desktop, Top on Mobile) ── */}
         <div className="lg:col-start-1 lg:row-start-1">
           <ProductImageGallery
             images={displayImages}
             productName={product.name}
             productSlug={product.slug}
+            onShare={handleShare}
+            linkCopied={linkCopied}
           />
         </div>
 
         {/* ── 2. BUY BOX + SHIPPING + ACCORDIONS (Right Column on Desktop, Middle on Mobile) ── */}
         <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 flex flex-col">
-          {/* Title + Share icon */}
-          <div className="flex items-start justify-between gap-3 mb-1.5">
-            <h1 className="text-[15px] sm:text-[16px] font-normal text-[#222222] leading-[1.35]">
+          {/* ── MOBILE-ONLY SHEIN PRICE-FIRST HEADER (< lg) ── */}
+          <div className="lg:hidden pb-3">
+            {/* Price + Discount + Rating shortcut on one clean row */}
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
+                <span
+                  className={`inline-flex items-baseline font-extrabold leading-none tracking-[-0.02em] ${
+                    hasDiscount ? "text-[#fa6338]" : "text-[#000000]"
+                  }`}
+                >
+                  {priceParts.prefix && (
+                    <span className="text-[13px] font-bold mr-[2px]">
+                      {priceParts.prefix}
+                    </span>
+                  )}
+                  <span className="text-[24px]">{priceParts.number}</span>
+                  {priceParts.suffix && (
+                    <span className="text-[13px] font-bold ml-[2px]">
+                      {priceParts.suffix}
+                    </span>
+                  )}
+                </span>
+                {hasDiscount && (
+                  <>
+                    <span className="text-[12.5px] text-[#999999] line-through leading-none">
+                      {formatPrice(product.compare_price!)}
+                    </span>
+                    <span className="bg-[#ffece9] text-[#fa6338] text-[11px] font-bold px-1.5 py-[2px] rounded-[2px] leading-none">
+                      -{discount}%
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <a
+                href="#reviews"
+                className="shrink-0 inline-flex items-center gap-0.5 text-[11.5px] text-[#666666]"
+              >
+                <svg
+                  className="w-3.5 h-3.5 text-[#222222]"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
+                </svg>
+                <span className="font-semibold text-[#222222]">
+                  {reviewStats.count > 0 ? reviewStats.average.toFixed(1) : "5.0"}
+                </span>
+                <span>({reviewStats.count > 0 ? reviewStats.count : t.newBadge})</span>
+              </a>
+            </div>
+
+            {/* Product Title (SHEIN mobile compact 2-line title) */}
+            <h1 className="text-[14px] font-normal text-[#222222] leading-[1.4] mb-2">
               {product.name}
             </h1>
-            <button
-              type="button"
-              onClick={handleShare}
-              title={linkCopied ? "Länk kopierad!" : "Dela produkt"}
-              aria-label="Dela produkt"
-              className="shrink-0 p-1 text-[#222222] hover:text-[#666666] transition-colors cursor-pointer"
-            >
-              {linkCopied ? (
-                <Check className="w-4 h-4 text-[#0d7a3e]" />
-              ) : (
-                <Share2 className="w-4 h-4" />
-              )}
-            </button>
-          </div>
 
-          {/* SKU + Rating row (SHEIN signature) */}
-          <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-xs mb-3">
-            <div className="inline-flex items-center gap-1 text-[#767676]">
+            {/* Compact SKU row on mobile */}
+            <div className="flex items-center gap-1.5 text-[11px] text-[#888888] mb-2.5">
               <span>SKU: {skuCode}</span>
               <button
                 type="button"
                 onClick={handleCopySku}
                 aria-label="Kopiera SKU"
-                title={skuCopied ? "Kopierad!" : "Kopiera SKU"}
-                className="text-[#2d68a8] hover:opacity-80 cursor-pointer"
+                className="text-[#666666] active:text-[#000000] cursor-pointer"
               >
                 {skuCopied ? (
-                  <Check className="w-3.5 h-3.5 text-[#0d7a3e]" />
+                  <Check className="w-3 h-3 text-[#0d7a3e]" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3 h-3" />
                 )}
               </button>
             </div>
 
-            <a
-              href="#reviews"
-              className="inline-flex items-center gap-1 text-[#d48806] hover:underline"
-            >
-              <span className="flex items-center gap-0.5">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <svg
-                    key={star}
-                    className="w-3.5 h-3.5"
-                    fill={
-                      reviewStats.count === 0 ||
-                      star <= Math.round(reviewStats.average)
-                        ? "#f5a623"
-                        : "#e5e5e5"
-                    }
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-                  </svg>
-                ))}
-              </span>
-              <span>
-                ({reviewStats.count > 0 ? `${reviewStats.count} recensioner` : "Recensioner"})
-              </span>
-            </a>
+            {/* Warm cream category bestseller strip */}
+            {product.category && (
+              <Link
+                href={`/category/${product.category.slug}`}
+                className="flex items-center justify-between bg-[#fdf8ee] px-2.5 py-2 rounded-[4px]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="bg-[#d49b2a] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] shrink-0">
+                    {t.popular}
+                  </span>
+                  <span className="text-[12px] text-[#9e6b12] font-medium truncate">
+                    {t.inCategoryPrefix} {translateCategory(product.category.name)}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#9e6b12] shrink-0" />
+              </Link>
+            )}
           </div>
 
-          {/* Price / Flash Sale Box (SHEIN yellow-framed promo card when discounted) */}
-          {hasDiscount ? (
-            <div className="border border-[#facf19] rounded-[4px] overflow-hidden mb-3">
-              <div className="bg-[#facf19] px-3 py-1.5 flex items-center justify-between text-xs text-[#222222]">
-                <span className="inline-flex items-center gap-1 font-bold">
-                  <Zap className="w-3.5 h-3.5 fill-[#222222]" />
-                  Erbjudande
-                </span>
-                <span className="font-medium">
-                  Spara {savings.toLocaleString("sv-SE")} kr
-                </span>
-              </div>
-              <div className="bg-white px-3 py-2.5 flex items-baseline flex-wrap gap-2">
-                <span className="text-[26px] sm:text-[28px] font-bold text-[#fa6338] leading-none tracking-tight">
-                  {product.price.toLocaleString("sv-SE")}{" "}
-                  <span className="text-base font-bold">kr</span>
-                </span>
-                <span className="text-sm text-[#767676] line-through">
-                  {product.compare_price!.toLocaleString("sv-SE")} kr
-                </span>
-                <span className="bg-[#fa6338] text-white text-[11px] font-bold px-1.5 py-0.5 rounded-[2px] leading-none">
-                  -{discount}%
-                </span>
-              </div>
+          {/* ── DESKTOP-ONLY HEADER (lg+, preserved 100% unchanged) ── */}
+          <div className="hidden lg:block">
+            {/* Title + Share icon */}
+            <div className="flex items-start justify-between gap-3 mb-1.5">
+              <h1 className="text-[15px] sm:text-[16px] font-normal text-[#222222] leading-[1.35]">
+                {product.name}
+              </h1>
+              <button
+                type="button"
+                onClick={handleShare}
+                title={linkCopied ? "Länk kopierad!" : "Dela produkt"}
+                aria-label="Dela produkt"
+                className="shrink-0 p-1 text-[#222222] hover:text-[#666666] transition-colors cursor-pointer"
+              >
+                {linkCopied ? (
+                  <Check className="w-4 h-4 text-[#0d7a3e]" />
+                ) : (
+                  <Share2 className="w-4 h-4" />
+                )}
+              </button>
             </div>
-          ) : (
-            <div className="pb-3 mb-3 border-b border-[#efefef]">
-              <span className="text-[26px] sm:text-[28px] font-bold text-[#222222] leading-none tracking-tight">
-                {product.price.toLocaleString("sv-SE")}{" "}
-                <span className="text-base font-bold">kr</span>
-              </span>
-            </div>
-          )}
 
-          {/* SHEIN-style warm cream category / bestseller strip */}
-          {product.category && (
-            <Link
-              href={`/category/${product.category.slug}`}
-              className="flex items-center justify-between bg-[#fdf8ee] hover:bg-[#faf1de] px-3 py-2 rounded-[2px] mb-5 transition-colors"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="bg-[#d49b2a] text-white text-[11px] font-bold px-2 py-0.5 rounded-[2px] shrink-0">
-                  Populär
+            {/* SKU + Rating row (SHEIN signature) */}
+            <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-xs mb-3">
+              <div className="inline-flex items-center gap-1 text-[#767676]">
+                <span>SKU: {skuCode}</span>
+                <button
+                  type="button"
+                  onClick={handleCopySku}
+                  aria-label="Kopiera SKU"
+                  title={skuCopied ? "Kopierad!" : "Kopiera SKU"}
+                  className="text-[#2d68a8] hover:opacity-80 cursor-pointer"
+                >
+                  {skuCopied ? (
+                    <Check className="w-3.5 h-3.5 text-[#0d7a3e]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              <a
+                href="#reviews"
+                className="inline-flex items-center gap-1 text-[#d48806] hover:underline"
+              >
+                <span className="flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <svg
+                      key={star}
+                      className="w-3.5 h-3.5"
+                      fill={
+                        reviewStats.count === 0 ||
+                        star <= Math.round(reviewStats.average)
+                          ? "#f5a623"
+                          : "#e5e5e5"
+                      }
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
+                    </svg>
+                  ))}
                 </span>
-                <span className="text-xs text-[#9e6b12] font-medium truncate">
-                  i {product.category.name}
+                <span>
+                  ({reviewStats.count > 0 ? `${reviewStats.count} ${t.reviews}` : t.reviews})
+                </span>
+              </a>
+            </div>
+
+            {/* Price / Flash Sale Box (SHEIN yellow-framed promo card when discounted) */}
+            {hasDiscount ? (
+              <div className="border border-[#facf19] rounded-[4px] overflow-hidden mb-3">
+                <div className="bg-[#facf19] px-3 py-1.5 flex items-center justify-between text-xs text-[#222222]">
+                  <span className="inline-flex items-center gap-1 font-bold">
+                    <Zap className="w-3.5 h-3.5 fill-[#222222]" />
+                    {t.deals}
+                  </span>
+                  <span className="font-medium">
+                    {t.save} {formatPrice(savings)}
+                  </span>
+                </div>
+                <div className="bg-white px-3 py-2.5 flex items-baseline flex-wrap gap-2">
+                  <span className="text-[26px] sm:text-[28px] font-bold text-[#fa6338] leading-none tracking-tight">
+                    {formatPrice(product.price)}
+                  </span>
+                  <span className="text-sm text-[#767676] line-through">
+                    {formatPrice(product.compare_price!)}
+                  </span>
+                  <span className="bg-[#fa6338] text-white text-[11px] font-bold px-1.5 py-0.5 rounded-[2px] leading-none">
+                    -{discount}%
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="pb-3 mb-3 border-b border-[#efefef]">
+                <span className="text-[26px] sm:text-[28px] font-bold text-[#222222] leading-none tracking-tight">
+                  {formatPrice(product.price)}
                 </span>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#9e6b12] shrink-0" />
-            </Link>
-          )}
+            )}
+
+            {/* SHEIN-style warm cream category / bestseller strip */}
+            {product.category && (
+              <Link
+                href={`/category/${product.category.slug}`}
+                className="flex items-center justify-between bg-[#fdf8ee] hover:bg-[#faf1de] px-3 py-2 rounded-[2px] mb-5 transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="bg-[#d49b2a] text-white text-[11px] font-bold px-2 py-0.5 rounded-[2px] shrink-0">
+                    {t.popular}
+                  </span>
+                  <span className="text-xs text-[#9e6b12] font-medium truncate">
+                    {t.inCategoryPrefix} {translateCategory(product.category.name)}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#9e6b12] shrink-0" />
+              </Link>
+            )}
+          </div>
 
           {/* Color Swatches, Size Pills, Quantity, ADD TO CART + Wishlist, Mobile Sticky Bar */}
-          <div className="mb-5">
+          <div className="border-t-[8px] border-[#f6f6f6] -mx-3 sm:-mx-5 px-3 sm:px-5 pt-4 pb-4 lg:border-t-0 lg:mx-0 lg:px-0 lg:pt-0 lg:pb-0 lg:mb-5">
             <AddToCartButton
               product={product}
               onColorVariantChange={(variant) => setActiveVariant(variant)}
@@ -249,22 +349,22 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
             />
           </div>
 
-          {/* SHEIN #f7f7f7 Shipping / Returns / Security Card */}
-          <div className="bg-[#f7f7f7] p-4 space-y-3.5 mb-5">
+          {/* SHEIN Shipping / Returns / Security Card (Mobile: white card with 8px gray band | Desktop: #f7f7f7 card) */}
+          <div className="border-t-[8px] border-[#f6f6f6] -mx-3 sm:-mx-5 px-3 sm:px-5 py-4 bg-white lg:border-t-0 lg:mx-0 lg:bg-[#f7f7f7] lg:p-4 space-y-3.5 lg:mb-5">
             <div className="flex items-start gap-3">
               <Truck className="w-4 h-4 text-[#0d7a3e] shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-bold text-[#0d7a3e] leading-snug">
-                  Fri frakt
+                  {t.free} {t.shipping}
                 </p>
                 <p className="text-xs text-[#555555] mt-0.5">
-                  Beräknad leverans:{" "}
-                  <span className="text-[#0d7a3e] font-medium">2–5 arbetsdagar</span>
+                  {t.estimatedDelivery}:{" "}
+                  <span className="text-[#0d7a3e] font-medium">2–5</span>
                 </p>
               </div>
               <Link
                 href="/shipping"
-                aria-label="Läs mer om frakt"
+                aria-label={t.shippingInfo}
                 className="text-[#767676] hover:text-[#222222]"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -275,15 +375,15 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
               <RotateCcw className="w-4 h-4 text-[#0d7a3e] shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-bold text-[#222222] leading-snug">
-                  30 dagars fri retur
+                  {t.returnsAndClaims}
                 </p>
                 <p className="text-xs text-[#767676] mt-0.5">
-                  Enkel och smidig retur inom 30 dagar
+                  {t.returnPolicy}
                 </p>
               </div>
               <Link
                 href="/returns"
-                aria-label="Läs mer om returer"
+                aria-label={t.returnsAndClaims}
                 className="text-[#767676] hover:text-[#222222]"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -294,22 +394,14 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
               <ShieldCheck className="w-4 h-4 text-[#0d7a3e] shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-bold text-[#222222] leading-snug mb-1.5">
-                  Trygg e-handel
+                  {t.dataProtected}
                 </p>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="inline-flex items-center gap-1 bg-[#e8f5ee] text-[#0d7a3e] text-[11px] font-medium px-2 py-0.5 rounded-[2px]">
-                    ✓ Säkra betalningar
-                  </span>
-                  <span className="inline-flex items-center gap-1 bg-[#e8f5ee] text-[#0d7a3e] text-[11px] font-medium px-2 py-0.5 rounded-[2px]">
-                    ✓ Integritetsskydd
-                  </span>
-                </div>
               </div>
             </div>
           </div>
 
           {/* ── SHEIN Collapsible Accordions (Description / Size & Fit / Shipping) ── */}
-          <div className="border-t border-[#efefef] divide-y divide-[#efefef]">
+          <div className="border-t-[8px] border-[#f6f6f6] -mx-3 sm:-mx-5 px-3 sm:px-5 lg:border-t lg:border-[#efefef] lg:mx-0 lg:px-0 divide-y divide-[#efefef]">
             {/* Beskrivning */}
             <div>
               <button
@@ -319,7 +411,7 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
                 className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer"
               >
                 <span className="text-[14px] font-bold text-[#222222]">
-                  Beskrivning
+                  {t.description}
                 </span>
                 {openDesc ? (
                   <Minus className="w-4 h-4 text-[#222222]" />
@@ -341,17 +433,17 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
                     {product.category && (
                       <div className="grid grid-cols-[120px_1fr] border-b border-[#ebebeb]">
                         <div className="bg-[#fafafa] px-3 py-2 text-[#767676]">
-                          Kategori:
+                          {t.category}:
                         </div>
                         <div className="px-3 py-2 text-[#222222]">
-                          {product.category.name}
+                          {translateCategory(product.category.name)}
                         </div>
                       </div>
                     )}
                     {(selectedColor || product.color) && (
                       <div className="grid grid-cols-[120px_1fr] border-b border-[#ebebeb]">
                         <div className="bg-[#fafafa] px-3 py-2 text-[#767676]">
-                          Färg:
+                          {t.color}:
                         </div>
                         <div className="px-3 py-2 text-[#222222]">
                           {selectedColor || activeVariant?.color || product.color}
@@ -361,7 +453,7 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
                     {(selectedSize || product.size) && (
                       <div className="grid grid-cols-[120px_1fr] border-b border-[#ebebeb]">
                         <div className="bg-[#fafafa] px-3 py-2 text-[#767676]">
-                          Storlek:
+                          {t.size}:
                         </div>
                         <div className="px-3 py-2 text-[#222222]">
                           {selectedSize || product.size}
@@ -370,10 +462,10 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
                     )}
                     <div className="grid grid-cols-[120px_1fr] border-b border-[#ebebeb]">
                       <div className="bg-[#fafafa] px-3 py-2 text-[#767676]">
-                        Lagerstatus:
+                        {t.status}:
                       </div>
                       <div className="px-3 py-2 text-[#222222]">
-                        {activeStock > 0 ? `I lager (${activeStock} st)` : "Slutsåld"}
+                        {activeStock > 0 ? `${t.inStock} (${activeStock})` : t.soldOut}
                       </div>
                     </div>
                     <div className="grid grid-cols-[120px_1fr]">
@@ -398,7 +490,7 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
                 className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer"
               >
                 <span className="text-[14px] font-bold text-[#222222]">
-                  Storlek &amp; Passform
+                  {t.sizeGuide}
                 </span>
                 {openSizeFit ? (
                   <Minus className="w-4 h-4 text-[#222222]" />
@@ -478,7 +570,7 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
                 className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer"
               >
                 <span className="text-[14px] font-bold text-[#222222]">
-                  Leverans &amp; Retur
+                  {t.shippingAndReturns}
                 </span>
                 {openShipping ? (
                   <Minus className="w-4 h-4 text-[#222222]" />
@@ -489,16 +581,11 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
 
               {openShipping && (
                 <div className="pb-4 text-xs text-[#555555] space-y-2 leading-relaxed">
+                  <p>{t.shippingInfo}: 2–5</p>
                   <p>
-                    Normal leveranstid är 2–5 arbetsdagar med spårbar frakt. Du får
-                    leveransuppdateringar direkt via e-post.
-                  </p>
-                  <p>
-                    Du har alltid 30 dagars öppet köp och enkel retur.{" "}
                     <Link href="/returns" className="text-[#2d68a8] hover:underline">
-                      Läs vår returpolicy
+                      {t.returnPolicy}
                     </Link>
-                    .
                   </p>
                 </div>
               )}
@@ -530,11 +617,11 @@ export default function ProductDetailView({ product }: ProductDetailViewProps) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#efefef]">
-              <h3 className="text-base font-bold text-[#222222]">Storleksguide</h3>
+              <h3 className="text-base font-bold text-[#222222]">{t.sizeGuide}</h3>
               <button
                 type="button"
                 onClick={() => setSizeGuideOpen(false)}
-                aria-label="Stäng storleksguide"
+                aria-label={t.close}
                 className="p-1 text-[#767676] hover:text-[#222222] cursor-pointer"
               >
                 <X className="w-5 h-5" />

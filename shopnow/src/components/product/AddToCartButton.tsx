@@ -3,8 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { Check, Heart, Ruler, ShoppingBag, Hourglass } from "lucide-react";
+import { Check, Heart, Ruler, Hourglass } from "lucide-react";
+import { HeartAddIcon, ShoppingBasketFavoriteIcon } from "@/components/ui/CustomIcons";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
 import { useHydration } from "@/hooks/useHydration";
 import type { Product } from "@/types";
 
@@ -106,6 +108,7 @@ export default function AddToCartButton({
 }: AddToCartButtonProps) {
   const addItem = useCartStore((state) => state.addItem);
   const itemCount = useCartStore((state) => state.itemCount());
+  const { t } = useLocale();
   const hydrated = useHydration();
 
   const [quantity, setQuantity] = useState(1);
@@ -257,14 +260,14 @@ export default function AddToCartButton({
   const isOutOfStock = product.stock === 0;
 
   const ctaLabel = isOutOfStock
-    ? "SLUTSÅLD"
+    ? t.soldOut
     : added
-    ? "TILLAGD I VARUKORG!"
+    ? t.addedToCart
     : sizeError
-    ? "VÄLJ STORLEK FÖRST"
+    ? t.size
     : colorError
-    ? "VÄLJ FÄRG FÖRST"
-    : "LÄGG I VARUKORG";
+    ? t.color
+    : t.addToCart;
 
   return (
     <div className="flex flex-col gap-5">
@@ -273,8 +276,8 @@ export default function AddToCartButton({
         <div>
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-1.5 text-[14px]">
-              <span className="font-bold text-[#222222]">Färg:</span>
-              <span className="text-[#222222]">{selectedColor ?? "Välj färg"}</span>
+              <span className="font-bold text-[#222222]">{t.color}:</span>
+              <span className="text-[#222222]">{selectedColor ?? t.color}</span>
             </div>
           </div>
 
@@ -380,7 +383,7 @@ export default function AddToCartButton({
         <div>
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
-              <span className="text-[14px] font-bold text-[#222222]">Storlek</span>
+              <span className="text-[14px] font-bold text-[#222222]">{t.size}</span>
               <span className="text-[11px] text-[#666666] border border-[#e5e5e5] rounded-full px-2.5 py-0.5 leading-tight">
                 EU
               </span>
@@ -395,7 +398,7 @@ export default function AddToCartButton({
                 className="inline-flex items-center gap-1 text-xs text-[#2d68a8] hover:underline cursor-pointer"
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>Storleksguide</span>
+                <span>{t.sizeGuide}</span>
               </button>
             )}
           </div>
@@ -443,15 +446,15 @@ export default function AddToCartButton({
           {activeStock > 0 && activeStock <= 10 ? (
             <span className="inline-flex items-center gap-1.5 text-xs text-[#fa6338] font-medium">
               <Hourglass className="w-3.5 h-3.5 shrink-0" />
-              Nästan slutsåld – bara {activeStock} kvar!
+              {t.inStock} ({activeStock})
             </span>
           ) : activeStock > 10 ? (
             <span className="text-xs text-[#0d7a3e] font-medium">
-              I lager ({activeStock} st) – redo för omgående leverans
+              {t.inStock} ({activeStock})
             </span>
           ) : (
             <span className="text-xs text-[#999999] font-medium">
-              Tillfälligt slutsåld
+              {t.soldOut}
             </span>
           )}
 
@@ -462,7 +465,7 @@ export default function AddToCartButton({
               className="inline-flex items-center gap-1 text-xs text-[#2d68a8] hover:underline w-fit cursor-pointer"
             >
               <Ruler className="w-3.5 h-3.5" />
-              <span>Storleksguide</span>
+              <span>{t.sizeGuide}</span>
             </button>
           )}
         </div>
@@ -470,7 +473,6 @@ export default function AddToCartButton({
         {/* Kompakt antalväljare */}
         {!isOutOfStock && (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-[#767676]">Antal:</span>
             <div className="inline-flex items-center border border-[#e5e5e5] bg-white">
               <button
                 type="button"
@@ -496,8 +498,8 @@ export default function AddToCartButton({
         )}
       </div>
 
-      {/* ── DESKTOP & INLINE CTA ROW (SHEIN #000/#222 rektangel + cirkulär hjärtknapp) ── */}
-      <div className="flex items-center gap-3.5 pt-1">
+      {/* ── DESKTOP CTA ROW (SHEIN #000/#222 rektangel + cirkulär hjärtknapp; hidden on mobile since sticky bar is primary) ── */}
+      <div className="hidden lg:flex items-center gap-3.5 pt-1">
         <button
           type="button"
           onClick={handleAdd}
@@ -522,43 +524,46 @@ export default function AddToCartButton({
           aria-label={wishlisted ? "Ta bort från önskelista" : "Spara i önskelista"}
           className="w-[52px] h-[52px] shrink-0 rounded-full border border-[#e5e5e5] bg-white hover:border-[#222222] flex items-center justify-center transition-colors cursor-pointer"
         >
-          <Heart
-            className={`w-5 h-5 transition-colors ${
-              wishlisted ? "fill-[#fa6338] text-[#fa6338]" : "text-[#222222]"
-            }`}
-          />
+          {wishlisted ? (
+            <Heart className="w-5 h-5 transition-colors fill-[#fa6338] text-[#fa6338]" />
+          ) : (
+            <HeartAddIcon className="w-5 h-5 transition-colors text-[#222222]" />
+          )}
         </button>
       </div>
 
-      {/* ── MOBILE STICKY BOTTOM BAR (SHEIN m-site signatur, z-[60] över Mobilnavigering) ── */}
-      <div className="fixed bottom-0 inset-x-0 z-[60] bg-white border-t border-[#e5e5e5] px-3 py-2 flex items-center gap-2.5 lg:hidden shadow-[0_-2px_10px_rgba(0,0,0,0.08)]">
+      {/* ── MOBILE STICKY BOTTOM BAR (SHEIN.com m-site signatur, z-[60] över Mobilnavigering) ── */}
+      <div className="fixed bottom-0 inset-x-0 z-[60] bg-white border-t border-[#efefef] px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center gap-2 lg:hidden shadow-[0_-2px_10px_rgba(0,0,0,0.06)]">
         <button
           type="button"
           onClick={toggleWishlist}
           aria-label={wishlisted ? "Ta bort från önskelista" : "Spara i önskelista"}
-          className="flex flex-col items-center justify-center w-11 h-11 text-[#222222] shrink-0"
+          className="flex flex-col items-center justify-center w-11 h-10 text-[#222222] shrink-0 shein-tap cursor-pointer"
         >
-          <Heart
-            className={`w-5 h-5 ${
-              wishlisted ? "fill-[#fa6338] text-[#fa6338]" : "text-[#222222]"
-            }`}
-          />
-          <span className="text-[10px] text-[#666666] leading-tight mt-0.5">
-            Spara
+          {wishlisted ? (
+            <Heart
+              className="w-[21px] h-[21px] fill-[#e21882] text-[#e21882]"
+              strokeWidth={1.7}
+            />
+          ) : (
+            <HeartAddIcon className="w-[21px] h-[21px] text-[#222222]" />
+          )}
+          <span className="text-[10px] text-[#555555] leading-none mt-1">
+            {t.save}
           </span>
         </button>
 
         <Link
           href="/cart"
-          aria-label="Öppna varukorg"
-          className="relative flex flex-col items-center justify-center w-11 h-11 text-[#222222] shrink-0"
+          aria-label={t.cart}
+          className="relative flex flex-col items-center justify-center w-11 h-10 text-[#222222] shrink-0 shein-tap"
         >
-          <ShoppingBag className="w-5 h-5" />
-          <span className="text-[10px] text-[#666666] leading-tight mt-0.5">
-            Korg
+          <ShoppingBasketFavoriteIcon className="w-[21px] h-[21px]" />
+          <span className="text-[10px] text-[#555555] leading-none mt-1">
+            {t.cart}
           </span>
           {hydrated && itemCount > 0 && (
-            <span className="absolute top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#fa6338] text-white text-[10px] font-bold flex items-center justify-center leading-none">
+            <span className="absolute top-0 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#e9431d] text-white text-[10px] font-bold flex items-center justify-center leading-none">
               {itemCount > 99 ? "99+" : itemCount}
             </span>
           )}
@@ -568,7 +573,7 @@ export default function AddToCartButton({
           type="button"
           onClick={handleAdd}
           disabled={isOutOfStock}
-          className={`flex-1 h-[44px] rounded-none font-bold text-[13px] uppercase tracking-[0.06em] flex items-center justify-center gap-1.5 transition-colors ${
+          className={`flex-1 h-[42px] rounded-full font-bold text-[13px] uppercase tracking-[0.05em] flex items-center justify-center gap-1.5 transition-colors shein-tap cursor-pointer ${
             isOutOfStock
               ? "bg-[#cccccc] text-white cursor-not-allowed"
               : added

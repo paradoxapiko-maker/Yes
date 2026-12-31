@@ -1,6 +1,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Product } from "@/types";
+import { getProductPricing } from "@/lib/productCardBadge";
+import {
+  FormattedPrice,
+  FormattedPriceParts,
+} from "@/components/ui/FormattedPrice";
+import { T } from "@/components/ui/T";
 
 interface TrendsProps {
   products: Product[];
@@ -40,9 +46,7 @@ export default function Trends({ products }: TrendsProps) {
               ? product.images[0].url
               : `https://picsum.photos/seed/${product.slug}/300/400`;
 
-          const hasDiscount =
-            product.compare_price !== null &&
-            product.compare_price > product.price;
+          const { hasDiscount, discountPercent } = getProductPricing(product);
 
           return (
             <Link
@@ -53,12 +57,14 @@ export default function Trends({ products }: TrendsProps) {
               }`}
             >
               {/* Image */}
-              <div className="relative aspect-[3/4] overflow-hidden rounded-[2px] bg-[#f6f6f6]">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-[2px] md:rounded-none bg-[#f6f6f6]">
                 <Image
                   src={image}
                   alt={product.name}
                   fill
-                  className="object-cover"
+                  loading="lazy"
+                  decoding="async"
+                  className="object-cover shein-img-zoom"
                   unoptimized
                 />
 
@@ -66,7 +72,7 @@ export default function Trends({ products }: TrendsProps) {
                 {product.stock === 0 && (
                   <div className="absolute inset-0 bg-white/85 flex items-center justify-center">
                     <span className="text-[9px] sm:text-xs font-bold text-[#959595] tracking-wider">
-                      SLUTSÅLD
+                      <T k="soldOut" />
                     </span>
                   </div>
                 )}
@@ -74,26 +80,33 @@ export default function Trends({ products }: TrendsProps) {
 
               {/* Price & Trend Hashtag - SHEIN Trends style */}
               <div className="pt-1 sm:pt-1.5 pb-0.5">
-                <div className="flex items-baseline flex-wrap gap-x-1">
+                <div className="flex items-baseline flex-wrap gap-x-1.5">
                   <span
                     className={`inline-flex items-baseline font-bold leading-none ${
                       hasDiscount ? "text-[#fa6338]" : "text-[#222222]"
                     }`}
                   >
-                    <span className="text-[13px] sm:text-[17px] tracking-tight">
-                      {product.price}
-                    </span>
-                    <span className="text-[10px] sm:text-[12px] ml-[1px]">
-                      kr
-                    </span>
+                    <FormattedPriceParts
+                      amount={product.price}
+                      numberClassName="text-[13px] sm:text-[16px] tracking-tight"
+                      symbolClassName="text-[10px] sm:text-[12px]"
+                    />
                   </span>
                   {hasDiscount && (
-                    <span className="text-[10px] sm:text-[11px] text-[#959595] line-through leading-none">
-                      {product.compare_price}kr
-                    </span>
+                    <>
+                      <FormattedPrice
+                        amount={product.compare_price!}
+                        className="text-[10px] sm:text-[11.5px] text-[#999999] line-through leading-none"
+                      />
+                      {discountPercent !== null && (
+                        <span className="hidden md:inline-flex items-center text-[10px] font-semibold text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[3px] leading-[14px]">
+                          -{discountPercent}%
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
-                <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[13px] text-[#7e60f5] truncate sm:whitespace-normal sm:line-clamp-2 leading-[1.35] font-normal group-hover:underline">
+                <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[12.5px] text-[#7e60f5] truncate leading-[1.35] font-normal group-hover:underline">
                   #{product.name}
                 </p>
               </div>

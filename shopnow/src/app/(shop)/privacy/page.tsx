@@ -92,8 +92,8 @@ export default function PrivacyPage() {
               <div className="space-y-3">
                 <div className="flex items-start gap-2">
                   <Mail className="w-4 h-4 text-[#666] flex-shrink-0 mt-0.5" />
-                  <a href="mailto:privacy@NU75.se" className="text-sm text-[#e8485a] hover:underline">
-                    privacy@NU75.se
+                  <a href="mailto:privacy@noweste.com" className="text-sm text-[#e8485a] hover:underline">
+                    privacy@noweste.com
                   </a>
                 </div>
                 <p className="text-xs text-[#666]">
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
               </div>
               <div className="space-y-4 text-sm text-[#666] leading-relaxed">
                 <p>
-                  På NU75 värnar vi om din integritet och skyddet av dina personuppgifter. 
+                  På Noweste värnar vi om din integritet och skyddet av dina personuppgifter. 
                   Denna integritetspolicy förklarar hur vi samlar in, använder, delar och skyddar 
                   dina personuppgifter när du besöker vår webbplats och använder våra tjänster.
                 </p>
@@ -141,10 +141,10 @@ export default function PrivacyPage() {
                   Personuppgiftsansvarig för behandlingen av dina personuppgifter är:
                 </p>
                 <div className="bg-[#fafafa] border border-[#e5e5e5] rounded-lg p-4">
-                  <p className="font-semibold text-[#222] mb-2">NU75 AB</p>
+                  <p className="font-semibold text-[#222] mb-2">Noweste AB</p>
                   <p>Organisationsnummer: 559876-1234</p>
                   <p>Adress: Modevägen 123, 114 51 Stockholm, Sverige</p>
-                  <p>E-post: <a href="mailto:privacy@NU75.se" className="text-[#e8485a] hover:underline">privacy@NU75.se</a></p>
+                  <p>E-post: <a href="mailto:privacy@noweste.com" className="text-[#e8485a] hover:underline">privacy@noweste.com</a></p>
                   <p>Telefon: 08-123 456 78</p>
                 </div>
                 <p>
@@ -347,7 +347,7 @@ export default function PrivacyPage() {
                 <div className="bg-[#fff5f6] border border-[#e8485a]/20 rounded-lg p-4 mt-4">
                   <p className="font-semibold text-[#222] mb-2">Vi säljer aldrig dina uppgifter</p>
                   <p>
-                    NU75 säljer eller hyr aldrig ut dina personuppgifter till tredje part 
+                    Noweste säljer eller hyr aldrig ut dina personuppgifter till tredje part 
                     för deras egna marknadsföringssyften.
                   </p>
                 </div>
@@ -378,7 +378,7 @@ export default function PrivacyPage() {
                 </ul>
                 <p>
                   Du har rätt att få en kopia av de skyddsåtgärder vi har vidtagit. Kontakta oss 
-                  på <a href="mailto:privacy@NU75.se" className="text-[#e8485a] hover:underline">privacy@NU75.se</a> för mer information.
+                  på <a href="mailto:privacy@noweste.com" className="text-[#e8485a] hover:underline">privacy@noweste.com</a> för mer information.
                 </p>
               </div>
             </section>
@@ -527,7 +527,7 @@ export default function PrivacyPage() {
                   <p className="font-semibold text-[#222] mb-2">Hur utövar du dina rättigheter?</p>
                   <p>
                     För att utöva någon av dina rättigheter, kontakta oss på{' '}
-                    <a href="mailto:privacy@NU75.se" className="text-[#e8485a] hover:underline">privacy@NU75.se</a>
+                    <a href="mailto:privacy@noweste.com" className="text-[#e8485a] hover:underline">privacy@noweste.com</a>
                     {' '}eller logga in på ditt konto för att själv hantera dina uppgifter. 
                     Vi svarar på din begäran inom 30 dagar.
                   </p>
@@ -641,7 +641,7 @@ export default function PrivacyPage() {
                   <p>
                     Om du upptäcker en säkerhetsbrist eller misstänker att ditt konto har äventyrats, 
                     kontakta oss omedelbart på{' '}
-                    <a href="mailto:security@NU75.se" className="text-[#e8485a] hover:underline">security@NU75.se</a>
+                    <a href="mailto:security@noweste.com" className="text-[#e8485a] hover:underline">security@noweste.com</a>
                   </p>
                 </div>
 
@@ -676,7 +676,7 @@ export default function PrivacyPage() {
                 <p>
                   Om du är en förälder eller vårdnadshavare och tror att ditt barn har lämnat 
                   personuppgifter till oss, kontakta oss på{' '}
-                  <a href="mailto:privacy@NU75.se" className="text-[#e8485a] hover:underline">privacy@NU75.se</a>
+                  <a href="mailto:privacy@noweste.com" className="text-[#e8485a] hover:underline">privacy@noweste.com</a>
                   {' '}så att vi kan vidta lämpliga åtgärder.
                 </p>
               </div>
@@ -728,8 +728,8 @@ export default function PrivacyPage() {
                 <div className="bg-[#fafafa] border border-[#e5e5e5] rounded-lg p-6 space-y-4">
                   <div>
                     <p className="font-semibold text-[#222] mb-1">E-post</p>
-                    <a href="mailto:privacy@NU75.se" className="text-[#e8485a] hover:underline">
-                      privacy@NU75.se
+                    <a href="mailto:privacy@noweste.com" className="text-[#e8485a] hover:underline">
+                      privacy@noweste.com
                     </a>
                   </div>
 
@@ -741,7 +741,7 @@ export default function PrivacyPage() {
 
                   <div>
                     <p className="font-semibold text-[#222] mb-1">Postadress</p>
-                    <p>NU75 AB</p>
+                    <p>Noweste AB</p>
                     <p>Dataskydd/Integritetsfrågor</p>
                     <p>Modevägen 123</p>
                     <p>114 51 Stockholm</p>

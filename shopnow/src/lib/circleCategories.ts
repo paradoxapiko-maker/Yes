@@ -156,6 +156,14 @@ export const CIRCLE_CATEGORIES: CircleCategoryDef[] = [
     name: "Jumpsuits & Bodysuits",
     preferThumbnail: (n) => /\b(jumpsuits?|bodysuits?|rompers?)\b/i.test(n),
   },
+  {
+    slug: "hem-kok",
+    name: "Hem & Kök",
+    preferThumbnail: (n) =>
+      /\b(kitchen|home|lamp|coffee|mug|cup|kök|kaffe|lampa|kudde|handduk|belysning|inredning|decor|storage|organizer|blanket|pillow|curtain|bedding|vase|candle|pan|kettle)\b/i.test(
+        n
+      ) && !isCosmeticOrToiletryBag(n),
+  },
 ];
 
 const CIRCLE_BY_SLUG = new Map<string, CircleCategoryDef>(
@@ -227,6 +235,25 @@ function isElectronics(name: string, rawSlug: string): boolean {
   return /\b(laptop|chromebook|vivobook|macbook|monitor|skärm|bärbar dator|computer|ipad|tablet|iphone|smartphone|headphone|earbud|airpod|hörlur|apple watch|smart watch|smartklocka)\b/i.test(
     name
   );
+}
+
+function isSmartwatch(name: string): boolean {
+  return /\b(apple watch|smart ?watch|smartklock(a|or)|fitness tracker|garmin|fitbit|amazfit|watch)\b/i.test(
+    name
+  ) && !/\b(band|strap|loop|case|protector|charger|kabel|armband till)\b/i.test(name);
+}
+
+function isHomeOrKitchen(name: string, rawSlug: string): boolean {
+  if (isCosmeticOrToiletryBag(name) || isBeautyOrHealth(name, "")) return false;
+  if (isShoe(name, "") || isDress(name, "")) return false;
+  if (
+    /\b(kitchen|home decor|living room|bedroom|bathroom|tableware|cookware|coffee|espresso|kettle|blender|mug|cup|glass|plate|bowl|lamp|led light|pillow|cushion|blanket|bedding|towel|curtain|rug|mat|vase|candle|storage|organizer|shelf|rack|kök|hem|inredning|kaffe|mugg|lampa|belysning|kudde|filt|handduk|förvaring)\b/i.test(
+      name
+    )
+  ) {
+    return true;
+  }
+  return rawSlug === "hem-kok" || rawSlug === "hem-och-kok" || rawSlug === "hem-inredning";
 }
 
 function isJewelryOrWatch(name: string, rawSlug: string): boolean {
@@ -486,6 +513,12 @@ export function matchesCircleCategory(
       return isBeautyOrHealth(n, rawSlug);
     case "jumpsuits-bodysuits":
       return isJumpsuitOrBodysuit(n);
+    case "smartklockor":
+      return isSmartwatch(n);
+    case "hem-kok":
+    case "hem-och-kok":
+    case "hem-inredning":
+      return isHomeOrKitchen(n, rawSlug);
     default:
       return false;
   }

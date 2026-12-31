@@ -14,11 +14,12 @@ import {
   Lock,
   ShieldCheck,
   ShoppingBag,
-  ShoppingCart,
   Truck,
   X,
 } from "lucide-react";
+import { ShoppingBasketFavoriteIcon } from "@/components/ui/CustomIcons";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
 import {
   AddressForm,
   CheckIcon,
@@ -28,6 +29,8 @@ import {
   SectionCard,
   TextInput,
 } from "@/components/checkout/fields";
+import MobileSheinCheckout from "@/components/checkout/MobileSheinCheckout";
+import CouponCodeBox from "@/components/cart/CouponCodeBox";
 import type { Product } from "@/types";
 
 const FREE_SHIPPING_THRESHOLD = 390;
@@ -49,8 +52,6 @@ interface OrderResult {
   total: number;
 }
 
-const STEPS = ["Varukorg", "Beställ", "Betala", "Klart"];
-
 const COUNTRY_PHONE_PREFIX: Record<string, string> = {
   Sverige: "SE +46",
   Norge: "NO +47",
@@ -66,12 +67,14 @@ const COUNTRY_PHONE_PREFIX: Record<string, string> = {
 };
 
 function CheckoutSteps({ current }: { current: number }) {
+  const { t } = useLocale();
+  const steps = [t.cart, t.orders, t.paymentMethod, t.done];
   return (
     <nav
-      aria-label="Köpsprocess"
+      aria-label="Checkout"
       className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] sm:text-[15px] text-[#959595]"
     >
-      {STEPS.map((step, index) => (
+      {steps.map((step, index) => (
         <div key={step} className="flex items-center gap-2.5">
           {index > 0 && (
             <ChevronRight
@@ -112,7 +115,8 @@ function shippingCost(method: ShippingMethod, subtotal: number) {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items } = useCartStore();
+  const { items, appliedCoupon } = useCartStore();
+  const { t, formatPrice } = useLocale();
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -206,7 +210,14 @@ export default function CheckoutPage() {
       (item) => productDetails[item.product_id]?.slug === TEST_PRODUCT_SLUG
     );
   const shipping = onlyTestProduct ? 0 : shippingCost(shippingMethod, subtotal);
-  const orderTotal = subtotal + shipping;
+  const couponEligible =
+    Boolean(appliedCoupon) &&
+    (!appliedCoupon!.minOrderSek || subtotal >= appliedCoupon!.minOrderSek);
+  const couponDeduction =
+    couponEligible && appliedCoupon
+      ? Math.min(appliedCoupon.deductedSek || appliedCoupon.maxDeductionSek, subtotal)
+      : 0;
+  const orderTotal = Math.max(0, subtotal - couponDeduction) + shipping;
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const freeStandardShipping =
     onlyTestProduct || subtotal >= FREE_SHIPPING_THRESHOLD;
@@ -247,6 +258,7 @@ export default function CheckoutPage() {
           ...address,
           email: address.email.trim(),
           shippingMethod,
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
           items: items.map((item) => ({
             product_id: item.product_id,
             quantity: item.quantity,
@@ -368,19 +380,19 @@ export default function CheckoutPage() {
           </div>
           <div className="rounded-none bg-white px-5 py-14 text-center sm:py-20">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center text-[#222222]">
-              <ShoppingCart className="h-12 w-12" strokeWidth={1.3} />
+              <ShoppingBasketFavoriteIcon className="h-12 w-12" />
             </div>
             <h1 className="text-[16px] sm:text-[18px] font-bold uppercase tracking-wide text-[#222222]">
-              Din varukorg är tom
+              {t.emptyCartTitle}
             </h1>
             <p className="mt-2 text-xs sm:text-sm text-[#666666]">
-              Lägg till produkter i varukorgen innan du går till kassan.
+              {t.emptyCartSub}
             </p>
             <Link
               href="/products"
               className="mt-6 h-11 px-8 inline-flex items-center justify-center rounded-none bg-[#000000] text-xs font-bold uppercase tracking-wider text-white hover:bg-[#333333] transition-colors"
             >
-              Fortsätt shoppa
+              {t.continueShopping}
             </Link>
           </div>
         </div>
@@ -389,7 +401,35 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f4f4] pb-32 lg:pb-14">
+    <>
+      <div className="md:hidden">
+        <MobileSheinCheckout
+          items={items}
+          productDetails={productDetails}
+          address={address}
+          addressErrors={addressErrors}
+          phonePrefix={phonePrefix}
+          shippingMethod={shippingMethod}
+          freeStandardShipping={freeStandardShipping}
+          onlyTestProduct={onlyTestProduct}
+          freeShippingThreshold={FREE_SHIPPING_THRESHOLD}
+          subtotal={subtotal}
+          referenceTotal={referenceTotal}
+          totalSavings={totalSavings}
+          shipping={shipping}
+          orderTotal={orderTotal}
+          totalItems={totalItems}
+          submitting={submitting}
+          submitError={submitError}
+          orderDetailsOpen={orderDetailsOpen}
+          onSetAddressField={setAddressField}
+          onSelectShipping={setShippingMethod}
+          onSetOrderDetailsOpen={setOrderDetailsOpen}
+          onSubmit={handleSubmit}
+        />
+      </div>
+
+      <main className="hidden md:block min-h-screen bg-[#f4f4f4] pb-32 lg:pb-14">
       {/* ═══════════════════════════════════════════════════════════════
           SHEIN TOPP-USP-RAD (`.service-rights-notice`)
           ═══════════════════════════════════════════════════════════════ */}
@@ -443,7 +483,7 @@ export default function CheckoutPage() {
               ═══════════════════════════════════════════════════════════ */}
           <div className="min-w-0 flex-1 lg:max-w-[900px] space-y-3">
             {/* ── KORT 1: Leveransadress (SHEIN Shipping Address) ──────── */}
-            <SectionCard title="Leveransadress">
+            <SectionCard title={t.shippingAddress}>
               {/* SHEIN varmgul/beige upplysningsbanner */}
               <div className="mb-4 rounded-none bg-[#fdf0d5] px-3.5 py-2.5 sm:px-4 sm:py-3 text-[12px] sm:text-[13px] leading-snug text-[#222222]">
                 Kontrollera att mottagarens namn och kontaktuppgifter stämmer
@@ -583,9 +623,9 @@ export default function CheckoutPage() {
               </div>
             </SectionCard>
 
-            {/* ── KORT 2: Skickas från NU75 (Produkter + Leveransmetod) ── */}
+            {/* ── KORT 2: Skickas från Noweste (Produkter + Leveransmetod) ── */}
             <SectionCard
-              title={`Skickas från NU75 (${totalItems})`}
+              title={`Skickas från Noweste (${totalItems})`}
               headerRight={
                 <button
                   type="button"
@@ -742,7 +782,7 @@ export default function CheckoutPage() {
             </SectionCard>
 
             {/* ── KORT 3: Betalningsmetod (SHEIN Payment Method) ──────── */}
-            <SectionCard title="Betalningsmetod">
+            <SectionCard title={t.paymentMethod}>
               <div className="space-y-2.5">
                 {/* Aktivt Stripe-betalningsalternativ i SHEIN-radiostil */}
                 <div className="rounded-none border border-[#222222] bg-white p-3.5 sm:p-4">
@@ -832,96 +872,93 @@ export default function CheckoutPage() {
             <div className="rounded-none bg-white px-4 py-5 sm:px-5">
               <div className="mb-3.5 flex items-center justify-between">
                 <h2 className="text-[18px] sm:text-[20px] font-bold text-[#222222]">
-                  Ordersammanfattning
+                  {t.orderDetails}
                 </h2>
                 <Link
                   href="/cart"
                   className="text-[12px] text-[#666666] underline underline-offset-2 hover:text-[#222222]"
                 >
-                  Ändra varukorg
+                  {t.viewCart}
                 </Link>
+              </div>
+
+              <div className="mb-3">
+                <CouponCodeBox
+                  subtotal={subtotal}
+                  email={address.email.trim() || undefined}
+                />
               </div>
 
               <div className="space-y-2 text-[13px]">
                 {totalSavings > 0 && (
                   <>
                     <div className="flex items-center justify-between text-[#666666]">
-                      <span>Ordinarie pris</span>
+                      <span>{t.regularPrice}</span>
                       <span className="text-[#222222]">
-                        {referenceTotal.toLocaleString("sv-SE")} kr
+                        {formatPrice(referenceTotal)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[#666666]">
-                      <span>Rabatt</span>
+                      <span>{t.discount}</span>
                       <span className="font-semibold text-[#fa6338]">
-                        -{totalSavings.toLocaleString("sv-SE")} kr
+                        -{formatPrice(totalSavings)}
                       </span>
                     </div>
                   </>
                 )}
 
+                {appliedCoupon && couponDeduction > 0 && (
+                  <div className="flex items-center justify-between text-[#007d49]">
+                    <span>
+                      Kupong ({appliedCoupon.discountPercent} % · {appliedCoupon.code}):
+                    </span>
+                    <span className="font-semibold text-[#fa6338]">
+                      -{formatPrice(couponDeduction)}
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-[#666666]">
                   <span>
-                    Delsumma ({totalItems}{" "}
-                    {totalItems === 1 ? "vara" : "varor"}):
+                    {t.subtotal} ({totalItems}{" "}
+                    {totalItems === 1 ? t.itemSingular : t.itemPlural}):
                   </span>
                   <span className="text-[#222222]">
-                    {subtotal.toLocaleString("sv-SE")} kr
+                    {formatPrice(subtotal)}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between text-[#666666]">
                   <span>
-                    Fraktkostnad (
+                    {t.shipping} (
                     {shippingMethod === "express" ? "Express" : "Standard"}):
                   </span>
                   {shipping === 0 ? (
-                    <span className="font-semibold text-[#0096ad]">GRATIS</span>
+                    <span className="font-semibold text-[#0096ad]">{t.free}</span>
                   ) : (
-                    <span className="text-[#222222]">{shipping} kr</span>
+                    <span className="text-[#222222]">{formatPrice(shipping)}</span>
                   )}
                 </div>
-
-                <div className="flex items-center justify-between text-[#666666]">
-                  <span>Spårbar leverans:</span>
-                  <span className="font-semibold text-[#0096ad]">GRATIS</span>
-                </div>
-
-                {shippingMethod === "standard" &&
-                  !onlyTestProduct &&
-                  subtotal < FREE_SHIPPING_THRESHOLD && (
-                    <div className="mt-2 bg-[#e8f7fa] px-3 py-2 text-[12px] text-[#222222]">
-                      Handla för{" "}
-                      <strong className="font-bold text-[#fa6338]">
-                        {(FREE_SHIPPING_THRESHOLD - subtotal).toLocaleString(
-                          "sv-SE"
-                        )}{" "}
-                        kr
-                      </strong>{" "}
-                      till för fri standardfrakt.
-                    </div>
-                  )}
 
                 {/* Grand Total */}
                 <div className="mt-3 border-t border-[#e5e5e5] pt-3.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
                       <span className="text-[14px] font-bold text-[#222222]">
-                        Totalt
+                        {t.total}
                       </span>
                       <span className="ml-1 text-[11px] font-normal text-[#666666]">
-                        (Inkl. moms)
+                        ({t.inclVat})
                       </span>
                     </div>
                     <div className="flex items-baseline gap-1.5">
                       {totalSavings > 0 && (
                         <span className="text-[12px] text-[#959595] line-through">
-                          {(referenceTotal + shipping).toLocaleString("sv-SE")}{" "}
-                          kr
+                          {formatPrice(referenceTotal + shipping)}
                         </span>
                       )}
                       <span className="text-[20px] sm:text-[22px] font-extrabold leading-none tracking-tight text-[#fa6338]">
-                        {orderTotal.toLocaleString("sv-SE")} kr
+                        {formatPrice(orderTotal)}
                       </span>
                     </div>
                   </div>
@@ -929,7 +966,7 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* ── KORT B: Primär Checkout CTA (`BESTÄLL OCH BETALA`) ──── */}
+            {/* ── KORT B: Primär Checkout CTA ──── */}
             <div className="rounded-none bg-white px-4 py-5 sm:px-5">
               {submitError && (
                 <div className="mb-3.5 rounded-none border border-[#fa6338]/40 bg-[#fff5f5] px-3 py-2.5 text-[12px] font-medium text-[#fa6338]">
@@ -941,7 +978,7 @@ export default function CheckoutPage() {
                 {shipping === 0 && (
                   <span className="absolute -top-2.5 right-0 z-10 inline-flex items-center gap-1 rounded-[2px] bg-[#0096ad] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                     <Truck className="h-3 w-3" strokeWidth={2.2} />
-                    FRI FRAKT
+                    {t.free} {t.shipping}
                   </span>
                 )}
                 <button
@@ -952,37 +989,19 @@ export default function CheckoutPage() {
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Förbereder betalning...</span>
+                      <span>...</span>
                     </>
                   ) : (
-                    <span>Beställ och betala</span>
+                    <span>{t.proceedToCheckout}</span>
                   )}
                 </button>
               </div>
-
-              <p className="mt-3 text-[11px] leading-relaxed text-[#666666]">
-                Genom att lägga denna beställning godkänner du NU75:s{" "}
-                <Link
-                  href="/terms"
-                  className="text-[#2d68a8] hover:underline"
-                >
-                  Köpvillkor
-                </Link>{" "}
-                och{" "}
-                <Link
-                  href="/privacy"
-                  className="text-[#2d68a8] hover:underline"
-                >
-                  Integritetspolicy
-                </Link>
-                .
-              </p>
 
               <Link
                 href="/cart"
                 className="mt-3 block text-center text-[12px] font-medium text-[#666666] underline underline-offset-2 hover:text-[#222222] transition-colors"
               >
-                ← Tillbaka till varukorgen
+                ← {t.viewCart}
               </Link>
             </div>
 
@@ -994,7 +1013,7 @@ export default function CheckoutPage() {
                   Trygg leveransgaranti
                 </h3>
                 <p>
-                  NU75 samarbetar med pålitliga fraktpartners för att ditt paket
+                  Noweste samarbetar med pålitliga fraktpartners för att ditt paket
                   ska levereras tryggt och i tid. Vid skada eller försening
                   hjälper vår kundservice dig snabbt.
                 </p>
@@ -1025,7 +1044,7 @@ export default function CheckoutPage() {
                       className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#007d49]"
                       strokeWidth={2.5}
                     />
-                    <span>Kortuppgifter lagras aldrig hos NU75</span>
+                    <span>Kortuppgifter lagras aldrig hos Noweste</span>
                   </li>
                 </ul>
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1073,7 +1092,7 @@ export default function CheckoutPage() {
                       className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#007d49]"
                       strokeWidth={2.5}
                     />
-                    <span>NU75 säljer aldrig dina personuppgifter</span>
+                    <span>Noweste säljer aldrig dina personuppgifter</span>
                   </li>
                   <li className="flex items-start gap-1.5">
                     <Check
@@ -1285,5 +1304,6 @@ export default function CheckoutPage() {
         </div>
       )}
     </main>
+    </>
   );
 }

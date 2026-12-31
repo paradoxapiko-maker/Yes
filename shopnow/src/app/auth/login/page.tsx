@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import SheinAuthShell from "@/components/auth/SheinAuthShell";
+import { useLocale } from "@/store/localeStore";
 
 const schema = z.object({
   email: z.string().email("Ange en giltig e-postadress"),
@@ -17,6 +18,7 @@ type FormData = z.infer<typeof schema>;
 
 export default function LoginPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const [contactMode, setContactMode] = useState<"email" | "phone">("email");
   const [phoneInput, setPhoneInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -65,7 +67,7 @@ export default function LoginPage() {
               htmlFor="login-identifier"
               className="text-[12px] font-medium text-[#222222]"
             >
-              {contactMode === "email" ? "E-postadress" : "Telefonnummer"}
+              {contactMode === "email" ? t.emailAddress : t.phoneNumber}
             </label>
             <button
               type="button"
@@ -75,8 +77,8 @@ export default function LoginPage() {
               className="text-[11px] font-medium text-[#2d68a8] hover:underline cursor-pointer"
             >
               {contactMode === "email"
-                ? "Använd telefonnummer"
-                : "Använd e-postadress"}
+                ? t.usePhoneNumber
+                : t.useEmailAddress}
             </button>
           </div>
 
@@ -135,7 +137,7 @@ export default function LoginPage() {
             htmlFor="login-password"
             className="mb-1.5 block text-[12px] font-medium text-[#222222]"
           >
-            Lösenord
+            {t.password}
           </label>
           <div
             className={`flex h-[46px] w-full items-center rounded-none border bg-white transition-colors ${
@@ -179,7 +181,7 @@ export default function LoginPage() {
             onClick={() => setForgotOpen((v) => !v)}
             className="text-[12px] text-[#666666] underline-offset-2 hover:text-[#000000] hover:underline cursor-pointer"
           >
-            Glömt lösenordet?
+            {t.forgotPassword}
           </button>
         </div>
 
@@ -211,10 +213,10 @@ export default function LoginPage() {
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loggar in...</span>
+              <span>{t.signingIn}</span>
             </>
           ) : (
-            <span>Logga in</span>
+            <span>{t.signIn}</span>
           )}
         </button>
       </form>

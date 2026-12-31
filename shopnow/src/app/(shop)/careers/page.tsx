@@ -4,7 +4,7 @@ import CareersClient from "./CareersClient";
 export const metadata: Metadata = {
   title: "Karriär",
   description:
-    "Karriärmöjligheter, arbetsområden och ansökningsinformation hos NU75.",
+    "Karriärmöjligheter, arbetsområden och ansökningsinformation hos Noweste.",
 };
 
 export default function CareersPage() {

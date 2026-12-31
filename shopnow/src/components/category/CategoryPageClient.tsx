@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  ArrowUpDown,
   Check,
   ChevronDown,
+  Heart,
+  LayoutGrid,
   Minus,
   Plus,
   SlidersHorizontal,
@@ -16,13 +19,34 @@ import {
 } from "lucide-react";
 import type { Category, Product } from "@/types";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
+import type { UIStrings } from "@/lib/i18n";
 import { EXTRA_MAIN_CATEGORIES } from "@/lib/extraCategories";
-import LoadMoreButton, { PRODUCT_PAGE_SIZE } from "@/components/product/LoadMoreButton";
+import {
+  findCategoryGroupForSlug,
+  pickThumbnailCandidatesForCategorySlug,
+} from "@/lib/mobileCategoryTree";
+import CategoryCircleImage from "@/components/ui/CategoryCircleImage";
+import InfiniteScrollSentinel, {
+  INFINITE_PAGE_SIZE,
+} from "@/components/ui/animations/InfiniteScrollSentinel";
+import MobileSheinTrendsPill from "@/components/product/MobileSheinTrendsPill";
+import SheinEmptyProductsState from "@/components/product/SheinEmptyProductsState";
+import {
+  getDesktopBadgeClassName,
+  getDesktopProductBadge,
+  getProductPricing,
+  type ProductCardSection,
+} from "@/lib/productCardBadge";
 
 interface CategoryPageClientProps {
   category: Category;
   categories: Category[];
   products: Product[];
+  activeSubSlug?: string | null;
+  activeSubName?: string | null;
+  section?: ProductCardSection;
+  initialStripThumbnails?: Record<string, string[]>;
 }
 
 type SortKey =
@@ -32,12 +56,12 @@ type SortKey =
   | "price_asc"
   | "price_desc";
 
-const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
-  { value: "recommend", label: "Rekommenderat" },
-  { value: "popular", label: "Populärast" },
-  { value: "newest", label: "Nyheter" },
-  { value: "price_asc", label: "Pris: lågt till högt" },
-  { value: "price_desc", label: "Pris: högt till lågt" },
+const SORT_OPTIONS: Array<{ value: SortKey; labelKey: keyof UIStrings }> = [
+  { value: "recommend", labelKey: "recommended" },
+  { value: "popular", labelKey: "popular" },
+  { value: "newest", labelKey: "newIn" },
+  { value: "price_asc", labelKey: "priceLowToHigh" },
+  { value: "price_desc", labelKey: "priceHighToLow" },
 ];
 
 const PRICE_PRESETS: Array<{
@@ -137,9 +161,22 @@ function FilterAccordion({
   );
 }
 
-function SheinProductCard({ product }: { product: Product }) {
+const SheinProductCard = memo(function SheinProductCard({
+  product,
+  fallbackCategoryName,
+  fallbackCategorySlug,
+  section = "default",
+}: {
+  product: Product;
+  fallbackCategoryName?: string | null;
+  fallbackCategorySlug?: string | null;
+  section?: ProductCardSection;
+}) {
   const addItem = useCartStore((s) => s.addItem);
+  const { formatPrice, formatPriceParts, t } = useLocale();
   const [added, setAdded] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [wishlisted, setWishlisted] = useState(false);
   const [hoveredVariant, setHoveredVariant] = useState<string | null>(null);
 
   const currentProduct = hoveredVariant
@@ -151,15 +188,36 @@ function SheinProductCard({ product }: { product: Product }) {
       ? currentProduct.images[0].url
       : `https://picsum.photos/seed/${currentProduct.slug}/400/533`;
 
-  const hasDiscount =
-    product.compare_price !== null && product.compare_price > product.price;
-  const discount = hasDiscount
-    ? Math.round(
-        ((product.compare_price! - product.price) / product.compare_price!) * 100
-      )
-    : null;
+  const hoverImage =
+    !hoveredVariant && product.images && product.images.length > 1
+      ? product.images[1].url
+      : null;
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const next = !wishlisted;
+    setWishlisted(next);
+    try {
+      if (next) {
+        localStorage.setItem(`shopnow-wishlist-${product.id}`, "1");
+      } else {
+        localStorage.removeItem(`shopnow-wishlist-${product.id}`);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const { hasDiscount, discountPercent: discount } =
+    getProductPricing(currentProduct);
+  const desktopBadge = getDesktopProductBadge(product, section);
+  const priceParts = formatPriceParts(currentProduct.price);
 
   const hasVariants = product.variants && product.variants.length > 1;
+  const trendsMode: "store" | "hashtag" =
+    product.id.charCodeAt(product.id.length - 1) % 3 === 0
+      ? "hashtag"
+      : "store";
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -169,29 +227,71 @@ function SheinProductCard({ product }: { product: Product }) {
   };
 
   return (
-    <article className="group flex flex-col bg-white p-2">
-      {/* 3:4 porträttbild med skarpa hörn (SHEIN-stil) */}
+    <article
+      className="product-card-cv shein-card-hover group flex flex-col bg-white lg:bg-transparent p-0 rounded-[6px] lg:rounded-none overflow-hidden lg:overflow-visible"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        setHoveredVariant(null);
+      }}
+    >
+      {/* 3:4 porträttbild (SHEIN mobil avrundad upptill via kortet + desktop skarpa hörn) */}
       <Link
         href={`/products/${product.slug}`}
-        className="relative block w-full aspect-[3/4] overflow-hidden bg-[#f6f6f6]"
+        className="relative block w-full aspect-[3/4] overflow-hidden bg-[#f6f6f6] rounded-none"
       >
         <Image
           src={image}
           alt={currentProduct.name}
           fill
+          loading="lazy"
+          decoding="async"
           sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
-          className="object-cover"
+          className={`object-cover shein-img-zoom transition-opacity duration-300 ${
+            isHovered && hoverImage && hoverImage !== image
+              ? "lg:opacity-0"
+              : "opacity-100"
+          }`}
           unoptimized
-          key={currentProduct.id}
         />
+
+        {/* Desktop hover secondary image swap */}
+        {isHovered && hoverImage && hoverImage !== image && (
+          <Image
+            src={hoverImage}
+            alt={`${currentProduct.name} - alternativ vy`}
+            fill
+            decoding="async"
+            sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
+            className="hidden lg:block object-cover shein-img-zoom opacity-100 transition-opacity duration-300"
+            unoptimized
+          />
+        )}
+
+        {/* Desktop-only SHEIN hover Wishlist Heart (top-right) */}
+        <button
+          type="button"
+          onClick={handleToggleWishlist}
+          aria-label={wishlisted ? t.removeFromWishlist : t.saveToWishlist}
+          className={`hidden lg:flex absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 items-center justify-center transition-opacity cursor-pointer ${
+            wishlisted
+              ? "opacity-100 text-[#e21882]"
+              : "opacity-0 group-hover:opacity-100 text-[#222222] hover:text-[#e21882]"
+          }`}
+        >
+          <Heart
+            className={`w-4 h-4 ${wishlisted ? "fill-[#e21882]" : ""}`}
+            strokeWidth={1.75}
+          />
+        </button>
 
         {/* Vertikal färgvariant-pill nere till höger */}
         {hasVariants && (
           <div
-            className="absolute right-2 bottom-2 flex flex-col items-center gap-1 rounded-full px-1 py-1.5"
+            className="absolute right-1.5 bottom-1.5 lg:right-2 lg:bottom-2 flex flex-col items-center gap-[3px] lg:gap-1 rounded-full px-[3px] py-[4px] lg:px-1 lg:py-1.5"
             style={{
-              backgroundColor: "rgba(0, 0, 0, 0.3)",
-              border: "0.5px solid rgba(255, 255, 255, 0.3)",
+              backgroundColor: "rgba(0, 0, 0, 0.34)",
+              border: "0.5px solid rgba(255, 255, 255, 0.35)",
             }}
             onClick={(e) => e.preventDefault()}
           >
@@ -205,10 +305,10 @@ function SheinProductCard({ product }: { product: Product }) {
                   key={variant.id}
                   onMouseEnter={() => setHoveredVariant(variant.id)}
                   onMouseLeave={() => setHoveredVariant(null)}
-                  className={`relative block w-3.5 h-3.5 rounded-full overflow-hidden border ${
+                  className={`relative block w-[13px] h-[13px] lg:w-3.5 lg:h-3.5 rounded-full overflow-hidden border ${
                     hoveredVariant === variant.id
                       ? "border-white scale-110"
-                      : "border-white/70"
+                      : "border-white/80 lg:border-white/70"
                   }`}
                 >
                   <Image
@@ -222,7 +322,11 @@ function SheinProductCard({ product }: { product: Product }) {
                 </span>
               );
             })}
-            <span className="text-[10px] leading-none text-white font-medium">
+            <span
+              className={`${
+                product.variants!.length <= 3 ? "hidden lg:inline" : ""
+              } text-[9px] lg:text-[10px] leading-none text-white font-medium`}
+            >
               {product.variants!.length}
             </span>
           </div>
@@ -231,63 +335,98 @@ function SheinProductCard({ product }: { product: Product }) {
         {product.stock === 0 && (
           <div className="absolute inset-0 bg-white/80 flex items-center justify-center">
             <span className="text-xs font-bold uppercase tracking-wider text-[#666]">
-              Slutsåld
+              {t.soldOut}
             </span>
           </div>
         )}
       </Link>
 
-      {/* Produkttitel (14px, 6px toppavstånd, inline-taggar + rabattbadge före namnet som på SHEIN) */}
-      <div className="pt-1.5">
+      {/* Produktinfo (SHEIN mobil & desktop fot med sektionsstyrda etiketter) */}
+      <div className="px-2 pt-1.5 pb-2.5 lg:px-0 lg:pt-2 lg:pb-1">
+        {/* Mobil-only SHEIN "Trender | Kategori ›"-rad — visas endast i Trender-sektion/filter */}
+        {desktopBadge?.variant === "trends" && (
+          <MobileSheinTrendsPill
+            categoryName={product.category?.name ?? fallbackCategoryName}
+            categorySlug={product.category?.slug ?? fallbackCategorySlug}
+            productSlug={product.slug}
+            mode={trendsMode}
+            hideClassName="lg:hidden"
+          />
+        )}
+
         <Link
           href={`/products/${product.slug}`}
-          className="flex items-center gap-1 text-sm leading-4 text-black hover:text-[#222] hover:underline truncate"
+          className="flex items-center gap-1 text-[12.5px] lg:text-[13px] leading-[17px] lg:leading-[18px] text-[#222222] group-hover:text-[#000000] hover:underline truncate"
         >
-          {product.is_featured === 1 && (
-            <span className="shrink-0 bg-[#0096AD] text-white text-[11px] font-medium leading-4 px-1">
-              Toppval
+          {desktopBadge && (
+            <span
+              className={`${
+                desktopBadge.variant === "trends"
+                  ? "hidden lg:inline-flex"
+                  : "inline-flex"
+              } shrink-0 items-center text-[10px] leading-[15px] px-[5px] py-[0.5px] rounded-[2px] ${getDesktopBadgeClassName(
+                desktopBadge.variant
+              )}`}
+            >
+              {desktopBadge.variant === "trends"
+                ? t.trends
+                : desktopBadge.variant === "new-arrivals"
+                  ? t.newBadge
+                  : t.topPick}
             </span>
           )}
-          {discount && (
-            <span className="shrink-0 bg-[#FFECE9] text-[#fa6338] text-[11px] font-bold leading-4 px-1 rounded-[2px]">
-              -{discount}%
-            </span>
-          )}
-          <span className="truncate">{product.name}</span>
+          <span className="truncate">{currentProduct.name}</span>
         </Link>
 
-        {/* Pris + kompakt pillformad varukorgsknapp (42×26px med cart+ ikon) */}
-        <div className="mt-1 flex items-center justify-between gap-2">
+        {/* Mobil: ren SHEIN-prisrad | Desktop: SHEIN pris + original + -%-ram + varukorgspiller */}
+        <div className="mt-[5px] lg:mt-1.5 flex items-center justify-between gap-1 lg:gap-2">
           <Link
             href={`/products/${product.slug}`}
             className="flex items-baseline flex-wrap gap-1.5 min-w-0"
           >
             <span
-              className={`font-bold leading-5 ${
-                hasDiscount ? "text-[#fa6338]" : "text-black"
+              className={`inline-flex items-baseline font-extrabold lg:font-bold leading-none lg:leading-5 ${
+                hasDiscount ? "text-[#fa6338]" : "text-black lg:text-[#222222]"
               }`}
             >
-              <span className="text-[17px]">
-                {product.price.toLocaleString("sv-SE")}
+              {priceParts.prefix && (
+                <span className="text-[11px] lg:text-[12px] font-bold mr-[1px]">
+                  {priceParts.prefix}
+                </span>
+              )}
+              <span className="text-[17px] lg:text-[16px] tracking-[-0.02em] lg:tracking-tight">
+                {priceParts.number}
               </span>
-              <span className="text-xs font-bold">kr</span>
+              {priceParts.suffix && (
+                <span className="text-[11px] lg:text-[12px] font-bold ml-[1px]">
+                  {priceParts.suffix}
+                </span>
+              )}
             </span>
             {hasDiscount && (
-              <span className="text-xs font-normal text-[#999] line-through">
-                {product.compare_price!.toLocaleString("sv-SE")}kr
-              </span>
+              <>
+                <span className="text-[11.5px] lg:text-[12px] font-normal text-[#999] line-through leading-none">
+                  {formatPrice(currentProduct.compare_price!)}
+                </span>
+                {discount !== null && (
+                  <span className="hidden lg:inline-flex items-center text-[10.5px] font-semibold text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[4px] leading-[15px]">
+                    -{discount}%
+                  </span>
+                )}
+              </>
             )}
           </Link>
 
+          {/* Endast desktop: SHEIN kompakt varukorgspiller */}
           <button
             type="button"
             onClick={handleAddToCart}
             disabled={product.stock === 0}
             aria-label={`Lägg ${product.name} i varukorg`}
-            className={`shrink-0 w-[42px] h-[26px] rounded-full border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`shein-tap hidden lg:flex shrink-0 lg:w-[40px] lg:h-[25px] rounded-full border items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               added
-                ? "border-[#222] bg-[#222] text-white"
-                : "border-[#222] bg-white text-[#222] hover:bg-[#f6f6f6]"
+                ? "shein-micro-pop border-[#222222] bg-[#222222] text-white"
+                : "border-[#d6d6d6] bg-white text-[#222222] hover:border-[#222222] hover:bg-[#222222] hover:text-white"
             }`}
           >
             {added ? (
@@ -300,7 +439,7 @@ function SheinProductCard({ product }: { product: Product }) {
       </div>
     </article>
   );
-}
+});
 
 /*
  * Kategorisida (produktlistning) i exakt SHEIN-stil (uppmätt från shein.se):
@@ -315,10 +454,15 @@ export default function CategoryPageClient({
   category,
   categories,
   products,
+  activeSubSlug = null,
+  activeSubName = null,
+  section = "default",
+  initialStripThumbnails,
 }: CategoryPageClientProps) {
+  const { t, translateCategory } = useLocale();
   const [sortBy, setSortBy] = useState<SortKey>("recommend");
   const [sortOpen, setSortOpen] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(PRODUCT_PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(INFINITE_PAGE_SIZE);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const [pricePreset, setPricePreset] = useState<string | null>(null);
@@ -421,10 +565,29 @@ export default function CategoryPageClient({
   };
 
   const filteredProducts = useMemo(() => {
+    const hasRealDiscountProducts = products.some(
+      (p) => p.compare_price !== null && p.compare_price > p.price
+    );
+    const dealPriceThreshold = (() => {
+      if (hasRealDiscountProducts || products.length === 0) return Infinity;
+      const sortedPrices = products
+        .map((p) => p.price)
+        .filter((price) => price > 0)
+        .sort((a, b) => a - b);
+      if (sortedPrices.length === 0) return Infinity;
+      return sortedPrices[Math.floor(sortedPrices.length * 0.5)] ?? Infinity;
+    })();
+
     const list = products.filter((p) => {
       if (appliedMin !== null && p.price < appliedMin) return false;
       if (appliedMax !== null && p.price > appliedMax) return false;
-      if (onlySale && !(p.compare_price && p.compare_price > p.price)) return false;
+      if (onlySale) {
+        if (hasRealDiscountProducts) {
+          if (!(p.compare_price && p.compare_price > p.price)) return false;
+        } else if (p.price <= 0 || p.price > dealPriceThreshold) {
+          return false;
+        }
+      }
       if (onlyInStock && p.stock <= 0) return false;
       if (onlyFeatured && p.is_featured !== 1) return false;
 
@@ -482,26 +645,85 @@ export default function CategoryPageClient({
     sortBy,
   ]);
 
-  useEffect(() => {
-    setVisibleCount(PRODUCT_PAGE_SIZE);
-  }, [category.slug, filteredProducts]);
+  const [prevFilterKey, setPrevFilterKey] = useState(
+    `${category.slug}|${activeSubSlug ?? ""}|${filteredProducts.length}|${sortBy}`
+  );
+  const currentFilterKey = `${category.slug}|${activeSubSlug ?? ""}|${filteredProducts.length}|${sortBy}`;
+  if (currentFilterKey !== prevFilterKey) {
+    setPrevFilterKey(currentFilterKey);
+    setVisibleCount(INFINITE_PAGE_SIZE);
+  }
+
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount((c) => Math.min(c + INFINITE_PAGE_SIZE, filteredProducts.length));
+  }, [filteredProducts.length]);
 
   const currentSortLabel =
-    SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Rekommenderat";
+    t[SORT_OPTIONS.find((o) => o.value === sortBy)?.labelKey ?? "recommended"];
+  const mobileCategoryGroup = useMemo(
+    () => findCategoryGroupForSlug(category.slug),
+    [category.slug]
+  );
+
+  const mobileStripThumbs = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (!mobileCategoryGroup || mobileCategoryGroup.subcategories.length <= 1) {
+      return map;
+    }
+    if (
+      initialStripThumbnails &&
+      Object.keys(initialStripThumbnails).length > 0
+    ) {
+      map.set("__all__", initialStripThumbnails.__all__ ?? []);
+      for (const sub of mobileCategoryGroup.subcategories) {
+        map.set(sub.id, initialStripThumbnails[sub.id] ?? []);
+      }
+      return map;
+    }
+    const usedUrls = new Set<string>();
+    const usedProductIds = new Set<string>();
+    map.set(
+      "__all__",
+      pickThumbnailCandidatesForCategorySlug(
+        products,
+        mobileCategoryGroup.slug,
+        undefined,
+        usedUrls,
+        usedProductIds,
+        4
+      )
+    );
+    for (const sub of mobileCategoryGroup.subcategories) {
+      map.set(
+        sub.id,
+        pickThumbnailCandidatesForCategorySlug(
+          products,
+          sub.matchSlug,
+          sub.parentSlug,
+          usedUrls,
+          usedProductIds,
+          4
+        )
+      );
+    }
+    return map;
+  }, [mobileCategoryGroup, initialStripThumbnails, products]);
 
   const renderFilterContent = (showTitleRow: boolean) => (
     <div>
       {/* Övre rubrikrad: Filter + Rensa alla (48px höjd som på SHEIN) */}
       {showTitleRow && (
         <div className="flex items-center justify-between pt-[10px] pb-[20px] min-h-[48px] border-b border-[#ebebeb]">
-          <span className="text-sm font-bold leading-none text-[#222]">Filter</span>
+          <span className="text-sm font-bold leading-none text-[#222]">
+            {t.filter}
+          </span>
           {hasActiveFilters && (
             <button
               type="button"
               onClick={clearAllFilters}
               className="text-xs text-[#2d68a8] hover:underline cursor-pointer"
             >
-              Rensa alla
+              {t.clearFilters}
             </button>
           )}
         </div>
@@ -512,7 +734,7 @@ export default function CategoryPageClient({
         const categoryItems = [
           ...categories.map((cat) => ({
             id: cat.id,
-            name: cat.name,
+            name: translateCategory(cat.name),
             href: `/category/${cat.slug}`,
             isCurrent: cat.slug === category.slug,
           })),
@@ -520,7 +742,7 @@ export default function CategoryPageClient({
             (extra) => !categories.some((c) => c.slug === extra.slug)
           ).map((extra) => ({
             id: extra.id,
-            name: extra.name,
+            name: translateCategory(extra.name),
             href: `/category/${extra.targetSlug}`,
             isCurrent: false,
           })),
@@ -530,7 +752,7 @@ export default function CategoryPageClient({
           : categoryItems.slice(0, 6);
 
         return (
-          <FilterAccordion title="Kategori" defaultOpen>
+          <FilterAccordion title={t.category} defaultOpen>
             <ul className="space-y-2 text-xs text-[#222]">
               {visibleCategoryItems.map((cat) => (
                 <li key={cat.id}>
@@ -567,7 +789,7 @@ export default function CategoryPageClient({
                 onClick={() => setShowAllCategories((v) => !v)}
                 className="mt-2 ml-[20px] text-xs font-bold text-[#222] hover:underline cursor-pointer"
               >
-                {showAllCategories ? "− Visa färre" : "+ Visa fler"}
+                {showAllCategories ? "−" : `+ ${t.viewMore}`}
               </button>
             )}
           </FilterAccordion>
@@ -576,7 +798,7 @@ export default function CategoryPageClient({
 
       {/* Storlek */}
       {availableSizes.length > 0 && (
-        <FilterAccordion title="Storlek" defaultOpen>
+        <FilterAccordion title={t.size} defaultOpen>
           <div className="grid grid-cols-2 gap-x-2 gap-y-2">
             {availableSizes.map((size) => (
               <SheinCheckbox
@@ -594,7 +816,7 @@ export default function CategoryPageClient({
 
       {/* Färg */}
       {availableColors.length > 0 && (
-        <FilterAccordion title="Färg" defaultOpen>
+        <FilterAccordion title={t.color} defaultOpen>
           <ul className="space-y-2">
             {availableColors.map((color) => (
               <li key={color}>
@@ -611,8 +833,8 @@ export default function CategoryPageClient({
         </FilterAccordion>
       )}
 
-      {/* Prisintervall (SEK) */}
-      <FilterAccordion title="Pris (SEK)" defaultOpen={false}>
+      {/* Prisintervall */}
+      <FilterAccordion title={t.price} defaultOpen={false}>
         <ul className="space-y-2 text-xs text-black">
           {PRICE_PRESETS.map((preset) => {
             const active = pricePreset === preset.id;
@@ -643,7 +865,7 @@ export default function CategoryPageClient({
             value={minInput}
             onChange={(e) => setMinInput(e.target.value)}
             placeholder="Min"
-            aria-label="Lägsta pris"
+            aria-label="Min"
             className="w-full min-w-0 h-7 px-2 border border-[#e5e5e5] text-xs text-[#222] outline-none focus:border-[#222]"
           />
           <span className="text-xs text-[#999]">-</span>
@@ -653,7 +875,7 @@ export default function CategoryPageClient({
             value={maxInput}
             onChange={(e) => setMaxInput(e.target.value)}
             placeholder="Max"
-            aria-label="Högsta pris"
+            aria-label="Max"
             className="w-full min-w-0 h-7 px-2 border border-[#e5e5e5] text-xs text-[#222] outline-none focus:border-[#222]"
           />
           <button
@@ -666,25 +888,25 @@ export default function CategoryPageClient({
       </FilterAccordion>
 
       {/* Erbjudande & lager */}
-      <FilterAccordion title="Erbjudande" defaultOpen>
+      <FilterAccordion title={t.deals} defaultOpen>
         <ul className="space-y-2">
           <li>
             <SheinCheckbox
-              label="På rea"
+              label={t.saleShort}
               checked={onlySale}
               onChange={() => setOnlySale((v) => !v)}
             />
           </li>
           <li>
             <SheinCheckbox
-              label="I lager"
+              label={t.inStock}
               checked={onlyInStock}
               onChange={() => setOnlyInStock((v) => !v)}
             />
           </li>
           <li>
             <SheinCheckbox
-              label="Utvalda"
+              label={t.topPick}
               checked={onlyFeatured}
               onChange={() => setOnlyFeatured((v) => !v)}
             />
@@ -699,17 +921,17 @@ export default function CategoryPageClient({
       className="bg-white min-h-screen text-[#222]"
       style={{ fontFamily: "Muli, Arial, Helvetica, sans-serif" }}
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-[50px] pt-5 lg:pt-[30px] pb-14">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-[50px] pt-2 lg:pt-[30px] pb-14">
         {/* Brödsmula (SHEIN: 14px, 30px toppavstånd, #767676 länkar, #222 aktiv) */}
         <nav
           aria-label="Brödsmula"
-          className="flex items-center text-sm leading-4 text-[#767676] mb-5"
+          className="hidden lg:flex items-center text-sm leading-4 text-[#767676] mb-5"
         >
           <Link
             href="/"
             className="border-b border-transparent hover:text-[#222] hover:border-[#222] transition-colors"
           >
-            Hem
+            {t.home}
           </Link>
           <span className="mx-2 text-[#767676]" aria-hidden="true">
             /
@@ -718,15 +940,128 @@ export default function CategoryPageClient({
             href="/categories"
             className="border-b border-transparent hover:text-[#222] hover:border-[#222] transition-colors"
           >
-            Kategorier
+            {t.categories}
           </Link>
           <span className="mx-2 text-[#767676]" aria-hidden="true">
             /
           </span>
-          <span className="text-[#222] border-b border-transparent">
-            {category.name}
-          </span>
+          {activeSubName ? (
+            <>
+              <Link
+                href={`/category/${category.slug}`}
+                className="border-b border-transparent hover:text-[#222] hover:border-[#222] transition-colors"
+              >
+                {translateCategory(category.name)}
+              </Link>
+              <span className="mx-2 text-[#767676]" aria-hidden="true">
+                /
+              </span>
+              <span className="text-[#222] border-b border-transparent">
+                {translateCategory(activeSubName)}
+              </span>
+            </>
+          ) : (
+            <span className="text-[#222] border-b border-transparent">
+              {translateCategory(category.name)}
+            </span>
+          )}
         </nav>
+
+        {/* ═══════════════════════════════════════════════════════════
+            MOBILE-ONLY SHEIN SUBCATEGORY CIRCULAR STRIP (< lg)
+            Modeled directly on m.shein.se subcategory navigation strip
+            ═══════════════════════════════════════════════════════════ */}
+        {mobileCategoryGroup && mobileCategoryGroup.subcategories.length > 1 && (
+          <div
+            role="navigation"
+            aria-label="Underkategorier"
+            className="lg:hidden -mx-4 px-3 pt-1 pb-2.5 flex items-start gap-3 overflow-x-auto scrollbar-none bg-white"
+          >
+            {/* "Alla" chip for the parent category */}
+            {(() => {
+              const allActive =
+                category.slug === mobileCategoryGroup.slug && !activeSubSlug;
+              const allUrls = mobileStripThumbs.get("__all__") ?? [];
+              return (
+                <Link
+                  href={mobileCategoryGroup.href}
+                  className="shrink-0 w-[62px] flex flex-col items-center text-center shein-tap"
+                >
+                  <div
+                    className={`relative w-[52px] h-[52px] rounded-full overflow-hidden bg-[#f5f4f2] flex items-center justify-center transition-all ${
+                      allActive
+                        ? "ring-2 ring-[#000000] ring-offset-1"
+                        : "border border-[#eceae6]"
+                    }`}
+                  >
+                    <CategoryCircleImage
+                      urls={allUrls}
+                      alt={translateCategory(mobileCategoryGroup.name)}
+                      slug={mobileCategoryGroup.slug}
+                      sizes="52px"
+                      fallback={
+                        <LayoutGrid className="w-5 h-5 text-[#666666]" />
+                      }
+                    />
+                  </div>
+                  <span
+                    className={`mt-1 text-[10.5px] leading-[1.2] line-clamp-2 ${
+                      allActive
+                        ? "font-bold text-[#000000]"
+                        : "font-normal text-[#444444]"
+                    }`}
+                  >
+                    {t.viewAll.split(" ")[0]}
+                  </span>
+                </Link>
+              );
+            })()}
+
+            {mobileCategoryGroup.subcategories.map((sub) => {
+              const isSubActive =
+                (sub.parentSlug
+                  ? category.slug === sub.parentSlug &&
+                    activeSubSlug === sub.matchSlug
+                  : category.slug === sub.matchSlug && !activeSubSlug);
+              const subUrls = mobileStripThumbs.get(sub.id) ?? [];
+
+              return (
+                <Link
+                  key={sub.id}
+                  href={sub.href}
+                  className="shrink-0 w-[62px] flex flex-col items-center text-center shein-tap"
+                >
+                  <div
+                    className={`relative w-[52px] h-[52px] rounded-full overflow-hidden bg-[#f5f4f2] flex items-center justify-center transition-all ${
+                      isSubActive
+                        ? "ring-2 ring-[#000000] ring-offset-1"
+                        : "border border-[#eceae6]"
+                    }`}
+                  >
+                    <CategoryCircleImage
+                      urls={subUrls}
+                      alt={translateCategory(sub.name)}
+                      slug={sub.matchSlug}
+                      sizes="52px"
+                      fallback={
+                        <LayoutGrid className="w-5 h-5 text-[#999999]" />
+                      }
+                    />
+                  </div>
+                  <span
+                    className={`mt-1 text-[10.5px] leading-[1.2] line-clamp-2 ${
+                      isSubActive
+                        ? "font-bold text-[#000000]"
+                        : "font-normal text-[#444444]"
+                    }`}
+                  >
+                    {translateCategory(sub.name)}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
 
         {/* Huvudlayout: vänster filterpanel + höger produktrutnät */}
         <div className="flex items-start">
@@ -740,8 +1075,190 @@ export default function CategoryPageClient({
 
           {/* Höger innehåll */}
           <div className="flex-1 min-w-0 lg:pl-5">
-            {/* Sorterings- och snabbfilterrad (SHEIN: 24px efter Sortera, 12px mellan snabbfilter) */}
-            <div className="flex flex-wrap items-center mb-3 lg:pl-2">
+            {/* ═══════════════════════════════════════════════════════════
+                MOBILE-ONLY SHEIN 4-COLUMN SORT BAR + FILTER PILLS (< lg)
+                ═══════════════════════════════════════════════════════════ */}
+            <div className="lg:hidden -mx-4 mb-2.5 bg-white">
+              <div className="relative h-[38px] px-2 border-y border-[#f0f0f0] grid grid-cols-4 items-center text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setSortOpen((o) => !o)}
+                  aria-haspopup="listbox"
+                  aria-expanded={sortOpen}
+                  className={`flex items-center justify-center gap-0.5 truncate px-1 cursor-pointer ${
+                    sortBy === "recommend" || sortBy === "newest"
+                      ? "font-bold text-[#000000]"
+                      : "text-[#444444]"
+                  }`}
+                >
+                  <span className="truncate">
+                    {sortBy === "newest" ? t.newIn : t.recommended}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                      sortOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortBy("popular");
+                    setSortOpen(false);
+                  }}
+                  className={`flex items-center justify-center px-1 cursor-pointer ${
+                    sortBy === "popular"
+                      ? "font-bold text-[#000000]"
+                      : "text-[#444444]"
+                  }`}
+                >
+                  {t.popular}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortBy((prev) =>
+                      prev === "price_asc" ? "price_desc" : "price_asc"
+                    );
+                    setSortOpen(false);
+                  }}
+                  className={`flex items-center justify-center gap-0.5 px-1 cursor-pointer ${
+                    sortBy === "price_asc" || sortBy === "price_desc"
+                      ? "font-bold text-[#000000]"
+                      : "text-[#444444]"
+                  }`}
+                >
+                  <span>{t.price}</span>
+                  <ArrowUpDown className="w-3 h-3 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen(true)}
+                  className="flex items-center justify-center gap-1 px-1 border-l border-[#ececec] text-[#222222] font-medium cursor-pointer"
+                >
+                  <span>{t.filter}</span>
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  {hasActiveFilters && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#fa6338]" />
+                  )}
+                </button>
+
+                {sortOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setSortOpen(false)}
+                    />
+                    <ul
+                      role="listbox"
+                      className="absolute left-0 right-0 top-full bg-white border-b border-[#e5e5e5] shadow-[0_8px_20px_rgba(0,0,0,0.12)] z-20"
+                    >
+                      {SORT_OPTIONS.map((opt) => (
+                        <li key={opt.value}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={sortBy === opt.value}
+                            onClick={() => {
+                              setSortBy(opt.value);
+                              setSortOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-4 py-3 text-left text-[12.5px] border-t border-[#f6f6f6] cursor-pointer ${
+                              sortBy === opt.value
+                                ? "font-bold text-[#000000] bg-[#fafafa]"
+                                : "text-[#444444]"
+                            }`}
+                          >
+                            <span>{t[opt.labelKey]}</span>
+                            {sortBy === opt.value && (
+                              <Check className="w-4 h-4 text-[#000000]" />
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+
+              {/* Horizontal Quick-Filter Pills (SHEIN m.shein.se style) */}
+              <div className="px-3 py-2 flex items-center gap-2 overflow-x-auto scrollbar-none">
+                <button
+                  type="button"
+                  onClick={() => setOnlySale((v) => !v)}
+                  className={`shrink-0 h-7 px-2.5 rounded-[4px] text-[11.5px] flex items-center gap-1 transition-colors cursor-pointer ${
+                    onlySale
+                      ? "bg-[#222222] text-white font-bold"
+                      : "bg-[#f6f6f6] text-[#222222]"
+                  }`}
+                >
+                  <Tag
+                    className={`w-3 h-3 ${
+                      onlySale ? "text-white" : "text-[#e8485a]"
+                    }`}
+                  />
+                  <span>{t.saleShort}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyInStock((v) => !v)}
+                  className={`shrink-0 h-7 px-2.5 rounded-[4px] text-[11.5px] flex items-center gap-1 transition-colors cursor-pointer ${
+                    onlyInStock
+                      ? "bg-[#222222] text-white font-bold"
+                      : "bg-[#f6f6f6] text-[#222222]"
+                  }`}
+                >
+                  <Truck
+                    className={`w-3 h-3 ${
+                      onlyInStock ? "text-white" : "text-[#0096AD]"
+                    }`}
+                  />
+                  <span>{t.inStock}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyFeatured((v) => !v)}
+                  className={`shrink-0 h-7 px-2.5 rounded-[4px] text-[11.5px] flex items-center gap-1 transition-colors cursor-pointer ${
+                    onlyFeatured
+                      ? "bg-[#222222] text-white font-bold"
+                      : "bg-[#f6f6f6] text-[#222222]"
+                  }`}
+                >
+                  <Sparkles
+                    className={`w-3 h-3 ${
+                      onlyFeatured ? "text-white" : "text-[#7c3aed]"
+                    }`}
+                  />
+                  <span
+                    className={
+                      onlyFeatured
+                        ? "font-bold"
+                        : "italic font-bold text-[#7c3aed]"
+                    }
+                  >
+                    {t.trends}
+                  </span>
+                </button>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="shrink-0 h-7 px-2.5 rounded-[4px] text-[11.5px] bg-[#fff3ef] text-[#fa6338] font-semibold cursor-pointer"
+                  >
+                    {t.clearFilters}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* DESKTOP Sorterings- och snabbfilterrad */}
+            <div className="hidden lg:flex flex-wrap items-center mb-3 lg:pl-2">
               {/* Mobil: öppna filterpanel */}
               <button
                 type="button"
@@ -749,13 +1266,13 @@ export default function CategoryPageClient({
                 className="lg:hidden h-9 px-3 mr-3 mb-2 sm:mb-0 border border-[#e5e5e5] bg-white text-xs text-[#222] flex items-center gap-1.5 cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Filter</span>
+                <span>{t.filter}</span>
                 {hasActiveFilters && (
                   <span className="w-1.5 h-1.5 rounded-full bg-[#fa6338]" />
                 )}
               </button>
 
-              {/* Sortera-dropdown (SHEIN: 36px hög, #999 etikett, 1px #e5e5e5 ram, 24px högermarginal) */}
+              {/* Sortera-dropdown */}
               <div className="relative mr-3 sm:mr-6 mb-2 sm:mb-0">
                 <button
                   type="button"
@@ -765,7 +1282,7 @@ export default function CategoryPageClient({
                   className="h-9 min-w-[168px] px-2.5 border border-[#e5e5e5] bg-white flex items-center justify-between gap-2 text-xs cursor-pointer"
                 >
                   <span className="flex items-center">
-                    <span className="text-[#999] mr-2">Sortera</span>
+                    <span className="text-[#999] mr-2">{t.sortBy}</span>
                     <span className="font-bold text-[#222]">
                       {currentSortLabel}
                     </span>
@@ -804,7 +1321,7 @@ export default function CategoryPageClient({
                                 : "text-[#444]"
                             }`}
                           >
-                            {opt.label}
+                            {t[opt.labelKey]}
                           </button>
                         </li>
                       ))}
@@ -831,7 +1348,7 @@ export default function CategoryPageClient({
                     strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span>Rea</span>
+                  <span>{t.saleShort}</span>
                 </button>
                 <button
                   type="button"
@@ -849,7 +1366,7 @@ export default function CategoryPageClient({
                     strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span>I lager</span>
+                  <span>{t.inStock}</span>
                 </button>
                 <button
                   type="button"
@@ -874,39 +1391,47 @@ export default function CategoryPageClient({
                         : "italic font-bold text-[#7c3aed]"
                     }
                   >
-                    Utvalda
+                    {t.topPick}
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* Produktrutnät (8px intern kortpadding + 4px gap = 20px visuell bildspalt) */}
+            {/* Produktrutnät */}
             {filteredProducts.length === 0 ? (
-              <div className="py-20 text-center border border-[#ebebeb] bg-[#fafafa] lg:mx-2">
-                <p className="text-sm text-[#666] mb-3">
-                  Inga produkter matchar dina valda filter.
-                </p>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={clearAllFilters}
-                    className="h-9 px-5 bg-[#222] text-white text-xs font-bold hover:bg-[#444] cursor-pointer"
-                  >
-                    Rensa filter
-                  </button>
-                )}
-              </div>
+              <SheinEmptyProductsState
+                title={t.noProductsFound}
+                subtitle={hasActiveFilters ? t.noMatchingFilters : undefined}
+                actionLabel={hasActiveFilters ? t.clearFilters : t.goBack}
+                onAction={hasActiveFilters ? clearAllFilters : undefined}
+              />
             ) : (
-              <div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-1 gap-y-3">
-                  {filteredProducts.slice(0, visibleCount).map((product) => (
-                    <SheinProductCard key={product.id} product={product} />
-                  ))}
+              <div className="-mx-4 sm:-mx-6 lg:mx-0 bg-[#f6f6f6] lg:bg-transparent px-1.5 py-2 lg:p-0">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-1.5 lg:gap-x-4 gap-y-2 lg:gap-y-6">
+                  {filteredProducts.slice(0, visibleCount).map((product) => {
+                    const effectiveSection: ProductCardSection = onlyFeatured
+                      ? "trends"
+                      : sortBy === "newest"
+                        ? "new-arrivals"
+                        : onlySale
+                          ? "sale"
+                          : section;
+                    return (
+                      <SheinProductCard
+                        key={product.id}
+                        product={product}
+                        fallbackCategoryName={activeSubName || category.name}
+                        fallbackCategorySlug={category.slug}
+                        section={effectiveSection}
+                      />
+                    );
+                  })}
                 </div>
-                <LoadMoreButton
+                <InfiniteScrollSentinel
                   shown={Math.min(visibleCount, filteredProducts.length)}
                   total={filteredProducts.length}
-                  onClick={() => setVisibleCount((c) => c + PRODUCT_PAGE_SIZE)}
+                  onLoadMore={handleLoadMore}
+                  maxAutoLoads={5}
                 />
               </div>
             )}
@@ -924,21 +1449,21 @@ export default function CategoryPageClient({
           <div className="relative z-10 w-[280px] max-w-[85vw] bg-white h-full overflow-y-auto px-4 pb-8 pt-4">
             <div className="flex items-center justify-between pb-4 border-b border-[#ebebeb]">
               <div className="flex items-center gap-3">
-                <span className="text-sm font-bold text-[#222]">Filter</span>
+                <span className="text-sm font-bold text-[#222]">{t.filter}</span>
                 {hasActiveFilters && (
                   <button
                     type="button"
                     onClick={clearAllFilters}
                     className="text-xs text-[#2d68a8] hover:underline cursor-pointer"
                   >
-                    Rensa alla
+                    {t.clearFilters}
                   </button>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
-                aria-label="Stäng filter"
+                aria-label={t.close}
                 className="p-1 text-[#222] cursor-pointer"
               >
                 <X className="w-5 h-5" />

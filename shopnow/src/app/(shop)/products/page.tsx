@@ -1,49 +1,48 @@
 import { Suspense } from "react";
-import type { Product, Category } from "@/types";
 import ProductGrid from "@/components/product/ProductGrid";
+import type { ProductCardSection } from "@/lib/productCardBadge";
 import Spinner from "@/components/ui/Spinner";
 import { diversifyProducts } from "@/lib/productVariation";
+import { getCategoriesServer, getProductsServer } from "@/lib/catalog";
+import { toCompactProductCard } from "@/lib/productProjection";
+import { T, TCat } from "@/components/ui/T";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
-async function getProducts(category?: string): Promise<Product[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const url = category
-      ? `${baseUrl}/api/products?category=${category}`
-      : `${baseUrl}/api/products`;
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
-async function getCategories(): Promise<Category[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/categories`, { next: { revalidate: 300 } });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
 interface ProductsPageProps {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{
+    category?: string;
+    sort?: string;
+    featured?: string;
+    sale?: string;
+  }>;
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
-  const { category } = await searchParams;
-  const [rawProducts, categories] = await Promise.all([getProducts(category), getCategories()]);
+  const { category, sort, featured, sale } = await searchParams;
+  const [rawProducts, categories] = await Promise.all([
+    getProductsServer({
+      categorySlug: category || null,
+      sort: sort || null,
+      featured: featured === "true",
+      sale: sale === "true",
+    }).catch(() => []),
+    getCategoriesServer().catch(() => []),
+  ]);
   const products = diversifyProducts(rawProducts, {
     granularity: category ? "fine" : "broad",
     windowSize: 4,
-  });
+  }).map((p) => toCompactProductCard(p));
   const activeCategory = categories.find(c => c.slug === category);
+  const cardSection: ProductCardSection =
+    sale === "true"
+      ? "sale"
+      : featured === "true"
+        ? "top-picks"
+        : sort === "new"
+          ? "new-arrivals"
+          : "default";
 
   return (
     <main className="bg-white min-h-screen">
@@ -51,9 +50,21 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
 
         {/* Breadcrumb */}
         <nav className="flex items-center gap-1.5 text-xs text-[#767676] mb-4 sm:mb-6">
-          <Link href="/" className="hover:text-[#222222] transition-colors">Hem</Link>
+          <Link href="/" className="hover:text-[#222222] transition-colors"><T k="home" /></Link>
           <span>/</span>
-          <span className="text-[#222222]">{activeCategory?.name ?? "Alla produkter"}</span>
+          <span className="text-[#222222]">
+            {activeCategory ? (
+              <TCat name={activeCategory.name} />
+            ) : sale === "true" ? (
+              <T k="deals" />
+            ) : featured === "true" ? (
+              <T k="bestSellers" />
+            ) : sort === "new" ? (
+              <T k="newIn" />
+            ) : (
+              <T k="allProducts" />
+            )}
+          </span>
         </nav>
 
         {/* Mobile horizontal category chips */}
@@ -66,7 +77,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                 : "bg-[#f6f6f6] text-[#222222] border-transparent"
             }`}
           >
-            Alla
+            <T k="allProducts" />
           </Link>
           {categories.map((cat) => (
             <Link
@@ -78,7 +89,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                   : "bg-[#f6f6f6] text-[#222222] border-transparent"
               }`}
             >
-              {cat.name}
+              <TCat name={cat.name} />
             </Link>
           ))}
         </div>
@@ -89,7 +100,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           <aside className="hidden md:block w-52 shrink-0 border-r border-[#f0f0f0] pr-5">
             <div className="pb-4">
               <h2 className="text-xs font-bold text-[#222222] uppercase tracking-wider mb-3 pb-2 border-b border-[#ebebeb]">
-                Kategorier
+                <T k="categories" />
               </h2>
               <ul className="space-y-1.5">
                 <li>
@@ -101,7 +112,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                         : "text-[#666666] hover:text-[#222222]"
                     }`}
                   >
-                    <span>Alla produkter</span>
+                    <span><T k="allProducts" /></span>
                     {!category && <span className="w-1.5 h-1.5 bg-[#222222] rounded-full" />}
                   </Link>
                 </li>
@@ -115,7 +126,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                           : "text-[#666666] hover:text-[#222222]"
                       }`}
                     >
-                      <span>{cat.name}</span>
+                      <span><TCat name={cat.name} /></span>
                       {category === cat.slug && <span className="w-1.5 h-1.5 bg-[#222222] rounded-full" />}
                     </Link>
                   </li>
@@ -130,10 +141,20 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
             {/* Title + count bar */}
             <div className="pb-3 mb-4 sm:mb-6 border-b border-[#f0f0f0] flex items-center justify-between">
               <h1 className="text-base sm:text-lg font-bold text-[#222222]">
-                {activeCategory?.name ?? "Alla produkter"}
+                {activeCategory ? (
+                  <TCat name={activeCategory.name} />
+                ) : sale === "true" ? (
+                  <T k="deals" />
+                ) : featured === "true" ? (
+                  <T k="bestSellers" />
+                ) : sort === "new" ? (
+                  <T k="newIn" />
+                ) : (
+                  <T k="allProducts" />
+                )}
               </h1>
               <span className="text-xs text-[#767676]">
-                {products.length} produkt{products.length !== 1 ? "er" : ""}
+                {products.length} <T k="productsWord" />
               </span>
             </div>
 
@@ -144,7 +165,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                 </div>
               }
             >
-              <ProductGrid products={products} />
+              <ProductGrid products={products} section={cardSection} />
             </Suspense>
           </div>
         </div>

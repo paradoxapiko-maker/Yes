@@ -43,6 +43,14 @@ export default async function AdminOrdersPage() {
 
   return (
     <main className="bg-[#f4f4f4] min-h-screen pb-16">
+      <div className="max-w-[960px] mx-auto px-4 pt-5 flex justify-end">
+        <Link
+          href="/admin/promo"
+          className="inline-flex items-center gap-1.5 h-8 px-3 bg-white border border-[#e5e5e5] hover:border-[#222222] text-xs font-semibold text-[#222222] transition-colors"
+        >
+          Hantera kampanjheader →
+        </Link>
+      </div>
       <AdminOrderLinkClient />
     </main>
   );

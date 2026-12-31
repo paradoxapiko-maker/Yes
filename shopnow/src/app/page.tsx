@@ -3,90 +3,52 @@ import CategoryGrid from "@/components/home/CategoryGrid";
 import GoodPrice from "@/components/home/GoodPrice";
 import Trends from "@/components/home/Trends";
 import FeaturedProducts from "@/components/home/FeaturedProducts";
+import ScrollReveal from "@/components/ui/animations/ScrollReveal";
 import { diversifyProducts } from "@/lib/productVariation";
-import type { Category, Product } from "@/types";
+import { getCategoriesServer, getProductsServer } from "@/lib/catalog";
+import { toCompactProductCard } from "@/lib/productProjection";
 
 export const dynamic = "force-dynamic";
 
-async function getCategories(): Promise<Category[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/categories`, {
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
-async function getFeaturedProducts(): Promise<Product[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/products?featured=true`, {
-      cache: "no-store",
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
-async function getGoodPriceProducts(): Promise<Product[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/products?sale=true&limit=12`, {
-      cache: "no-store",
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
-async function getTrendProducts(): Promise<Product[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/products?sort=new&limit=12`, {
-      cache: "no-store",
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
+const INITIAL_HOME_PRODUCTS_BATCH = 40;
 
 export default async function HomePage() {
-  const [rawFeaturedProducts, rawGoodPriceProducts, rawTrendProducts, categories] =
-    await Promise.all([
-      getFeaturedProducts(),
-      getGoodPriceProducts(),
-      getTrendProducts(),
-      getCategories(),
-    ]);
+  // Hämta katalogen EN gång (tidigare 2 separata fulla frågor mot DB + Doxa)
+  const [allAvailableProducts, categories] = await Promise.all([
+    getProductsServer().catch(() => []),
+    getCategoriesServer().catch(() => []),
+  ]);
+
+  const rawFeaturedProducts = allAvailableProducts.filter(
+    (p) => p.is_featured === 1
+  );
+  const featuredPool =
+    rawFeaturedProducts.length > 0 ? rawFeaturedProducts : allAvailableProducts;
+
+  const rawGoodPriceProducts = featuredPool
+    .filter((p) => p.compare_price !== null && p.compare_price > p.price)
+    .slice(0, 12);
 
   // Variera och blanda produkter över kategorier vid varje siduppdatering
   // och undvik upprepningar mellan sektionerna (Hero, Trends, Good Price, Populära produkter)
-  const heroProducts = diversifyProducts(rawFeaturedProducts, {
+  const heroProducts = diversifyProducts(featuredPool, {
     granularity: "broad",
     windowSize: 6,
-  }).slice(0, 7);
+  })
+    .slice(0, 7)
+    .map((p) => toCompactProductCard(p));
   const usedIds = new Set(heroProducts.map((p) => p.id));
 
-  const trendPool =
-    rawFeaturedProducts.length > 12 ? rawFeaturedProducts : rawTrendProducts;
-  const trendProducts = diversifyProducts(trendPool, {
+  const trendProducts = diversifyProducts(featuredPool, {
     granularity: "broad",
     windowSize: 5,
     excludeIds: usedIds,
-  }).slice(0, 6);
+  })
+    .slice(0, 6)
+    .map((p) => toCompactProductCard(p));
   for (const p of trendProducts) usedIds.add(p.id);
 
-  const affordablePool = rawFeaturedProducts
+  const affordablePool = featuredPool
     .filter((p) => p.price > 0 && !usedIds.has(p.id))
     .sort((a, b) => a.price - b.price)
     .slice(0, 200);
@@ -96,26 +58,43 @@ export default async function HomePage() {
     granularity: "broad",
     windowSize: 5,
     excludeIds: usedIds,
-  }).slice(0, 6);
+  })
+    .slice(0, 6)
+    .map((p) => toCompactProductCard(p));
   for (const p of goodPriceProducts) usedIds.add(p.id);
 
-  const featuredProducts = diversifyProducts(rawFeaturedProducts, {
+  // Skicka endast första 40 kompakta produkter i initial HTML (minskar payload >95 %)
+  // samt exakt dynamiskt totalantal från databasen; fler laddas vid klick på "Visa mer".
+  const primaryHomeProducts = diversifyProducts(allAvailableProducts, {
     granularity: "broad",
     windowSize: 4,
     excludeIds: usedIds,
   });
+  const totalProductCount = allAvailableProducts.length;
+  const initialHomeProducts = primaryHomeProducts
+    .slice(0, INITIAL_HOME_PRODUCTS_BATCH)
+    .map((p) => toCompactProductCard(p));
 
   return (
     <main>
       <Hero products={heroProducts} />
-      <CategoryGrid categories={categories} products={rawFeaturedProducts} />
-      <section className="bg-[#f6f6f6] pt-3 sm:pt-6 pb-2 sm:pb-4">
-        <div className="max-w-[1440px] mx-auto px-2 sm:px-6 lg:px-10 grid grid-cols-2 gap-2 sm:gap-4 items-stretch">
-          <GoodPrice products={goodPriceProducts} />
-          <Trends products={trendProducts} />
-        </div>
-      </section>
-      <FeaturedProducts products={featuredProducts} />
+      <ScrollReveal>
+        <CategoryGrid categories={categories} products={allAvailableProducts} />
+      </ScrollReveal>
+      <ScrollReveal delayMs={60}>
+        <section className="bg-[#f6f6f6] pt-3 sm:pt-6 pb-2 sm:pb-4">
+          <div className="max-w-[1440px] mx-auto px-2 sm:px-6 lg:px-10 grid grid-cols-2 gap-2 sm:gap-4 items-stretch">
+            <GoodPrice products={goodPriceProducts} />
+            <Trends products={trendProducts} />
+          </div>
+        </section>
+      </ScrollReveal>
+      <ScrollReveal delayMs={90}>
+        <FeaturedProducts
+          products={initialHomeProducts}
+          totalCount={totalProductCount}
+        />
+      </ScrollReveal>
     </main>
   );
 }

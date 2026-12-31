@@ -13,7 +13,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Fraktinformation",
   description:
-    "Information om NU75:s leveransalternativ, leveranstider, fraktpriser och spårning inom Sverige. Fri standardfrakt vid beställning över 390 kr.",
+    "Information om Nowestes leveransalternativ, leveranstider, fraktpriser och spårning inom Sverige. Fri standardfrakt vid beställning över 390 kr.",
 };
 
 const SHIPPING_METHODS = [
@@ -81,19 +81,19 @@ const SHIPPING_FAQ = [
   },
   {
     q: "Kan jag ändra leveransadress efter att jag lagt min beställning?",
-    a: "Kontakta kundservice på support@NU75.se så snart som möjligt med ditt ordernummer. Så länge beställningen inte har skickats kan vi hjälpa dig att uppdatera adressen.",
+    a: "Kontakta kundservice på support@noweste.com så snart som möjligt med ditt ordernummer. Så länge beställningen inte har skickats kan vi hjälpa dig att uppdatera adressen.",
   },
   {
     q: "Hur länge ligger mitt paket kvar hos ombud?",
     a: "Paket som levereras till ombud ligger normalt kvar i 14 dagar. Om paketet inte hämtas ut returneras det till oss.",
   },
   {
-    q: "Levererar NU75 utanför Sverige?",
-    a: "För närvarande levererar NU75 inom Sverige. Aktuella leveransalternativ och fraktkostnader visas alltid i kassan innan du slutför ditt köp.",
+    q: "Levererar Noweste utanför Sverige?",
+    a: "För närvarande levererar Noweste inom Sverige. Aktuella leveransalternativ och fraktkostnader visas alltid i kassan innan du slutför ditt köp.",
   },
   {
     q: "Vad gör jag om min leverans är försenad eller skadad?",
-    a: "Kontrollera först spårningsstatus under Mina beställningar. Om paketet är försenat eller skadat, kontakta vår kundservice på support@NU75.se med ditt ordernummer så hjälper vi dig.",
+    a: "Kontrollera först spårningsstatus under Mina beställningar. Om paketet är försenat eller skadat, kontakta vår kundservice på support@noweste.com med ditt ordernummer så hjälper vi dig.",
   },
 ];
 
@@ -127,7 +127,7 @@ export default function ShippingPage() {
           </h1>
           <p className="mt-2.5 text-sm text-[#666666]">
             Leveransalternativ, beräknade leveranstider och fraktvillkor för
-            beställningar hos NU75
+            beställningar hos Noweste
           </p>
           <p className="mt-2 text-xs font-semibold text-[#007d49]">
             Fri standardfrakt vid beställning från 390 kr · Spårbar leverans
@@ -303,7 +303,7 @@ export default function ShippingPage() {
           </h2>
           <div className="space-y-3">
             <p>
-              <strong className="text-[#222222]">Leveransområde:</strong> NU75
+              <strong className="text-[#222222]">Leveransområde:</strong> Noweste
               levererar inom Sverige till den leveransadress eller det
               utlämningsställe som anges vid beställningen.
             </p>

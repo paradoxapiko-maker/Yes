@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ChevronLeft,
   ChevronRight,
   Laptop,
   Shirt,
@@ -14,20 +13,25 @@ import {
   Headphones,
   Watch,
   Armchair,
+  LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
 import type { Category, Product } from "@/types";
+import { useLocale } from "@/store/localeStore";
+import MobileSheinCategoryFooter from "@/components/layout/MobileSheinCategoryFooter";
+import { matchesCircleCategoryProduct } from "@/lib/circleCategories";
 import {
-  getSubcategoryLabels,
-  pickProductImageForTile,
-  SHEIN_CIRCLE_COUNTER_ROTATE,
-  SHEIN_CIRCLE_SHAPE_STYLE,
-} from "@/lib/categoryTiles";
-import { EXTRA_MAIN_CATEGORIES } from "@/lib/extraCategories";
+  MOBILE_CATEGORY_TREE,
+  buildCategoryThumbnailsPayload,
+  type CategoryThumbnailsPayload,
+  type MobileCategoryNode,
+} from "@/lib/mobileCategoryTree";
+import CategoryCircleImage from "@/components/ui/CategoryCircleImage";
 
 interface HierarchicalCategoriesViewProps {
   categories: Category[];
   products?: Product[];
+  initialThumbnails?: CategoryThumbnailsPayload;
 }
 
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -40,47 +44,109 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Armchair,
 };
 
-const QUICK_GROUPS: Array<{
-  title: string;
-  items: Array<{ label: string; href: string; seed: string; tag?: string }>;
-}> = [
-  {
-    title: "Populärt just nu",
-    items: [
-      { label: "Nyheter", href: "/products?sort=new", seed: "shein-pop-new", tag: "NY" },
-      { label: "Toppsäljare", href: "/products?featured=true", seed: "shein-pop-top", tag: "HOT" },
-      { label: "Rea", href: "/products?sale=true", seed: "shein-pop-sale", tag: "REA" },
-    ],
-  },
-];
-
 function CircleFallback({ icon }: { icon: string | null }) {
   const Icon = (icon && ICON_MAP[icon]) || ShoppingBag;
   return (
-    <span className="absolute inset-0 flex items-center justify-center bg-[#f5f5f5]">
+    <span className="absolute inset-0 flex items-center justify-center bg-[#f0eeec]">
       <Icon className="h-6 w-6 text-[#666]" strokeWidth={1.5} aria-hidden="true" />
     </span>
   );
 }
 
 /*
- * Kategorisida i SHEIN-stil:
- * - Alla befintliga kategorier och underkategorier visas automatiskt direkt vid sidöppning
- * - Ingen "Visa alla"-knapp eller mellanliggande meny krävs
- * - Responsiv design: horisontell kategorirad på mobil, tvåspaltslayout med fast vänsterrail (256px) på dator
+ * Kategorimenysida i SHEIN.com-stil:
+ * - Endast EN kategorisektion ("SHOPPA EFTER KATEGORIER") utan dubbla sektioner
+ * - Vänster kategorirail + höger cirkelrutnät med riktiga, unika produktbilder
+ * - Visar tillhörande produkter för vald kategori på desktop
  */
 export default function HierarchicalCategoriesView({
   categories,
   products = [],
+  initialThumbnails,
 }: HierarchicalCategoriesViewProps) {
+  const { formatPrice, t, translateCategory } = useLocale();
   const [activeId, setActiveId] = useState<string>("all");
-  const topNavRef = useRef<HTMLDivElement>(null);
+  const [mobileRailId, setMobileRailId] = useState<string>(
+    MOBILE_CATEGORY_TREE[0]?.id ?? "kvinnor"
+  );
 
-  const scrollTopNav = (dir: -1 | 1) => {
-    topNavRef.current?.scrollBy({ left: dir * 240, behavior: "smooth" });
-  };
+  // Slå ihop MOBILE_CATEGORY_TREE med eventuella extra DB-kategorier som inte redan finns i trädet
+  const unifiedNodes: Array<MobileCategoryNode & { icon: string | null }> =
+    useMemo(() => {
+      const treeSlugs = new Set(MOBILE_CATEGORY_TREE.map((n) => n.slug));
+      const baseNodes = MOBILE_CATEGORY_TREE.map((node) => ({
+        ...node,
+        icon: categories.find((c) => c.slug === node.slug)?.icon ?? null,
+      }));
+      const extraDbNodes = categories
+        .filter((c) => !treeSlugs.has(c.slug) && c.slug !== "klader")
+        .map((c) => ({
+          id: c.slug,
+          name: c.name,
+          slug: c.slug,
+          href: `/category/${c.slug}`,
+          icon: c.icon,
+          subcategories: [
+            {
+              id: `${c.slug}-alla`,
+              name: c.name,
+              href: `/category/${c.slug}`,
+              matchSlug: c.slug,
+            },
+          ],
+        }));
+      return [...baseNodes, ...extraDbNodes];
+    }, [categories]);
 
-  if (categories.length === 0) {
+  const activeMobileNode =
+    unifiedNodes.find((n) => n.id === mobileRailId) ?? unifiedNodes[0];
+
+  const activeDesktopNode =
+    activeId === "all"
+      ? null
+      : unifiedNodes.find((n) => n.id === activeId) ?? null;
+
+  // Använd server-beräknade fullkatalog-miniatyrer (över 100 % av produkterna) med lokal fallback
+  const thumbnails = useMemo(() => {
+    if (initialThumbnails) return initialThumbnails;
+    const dbImageBySlug: Record<string, string> = {};
+    const extraSlugs: string[] = [];
+    for (const c of categories) {
+      extraSlugs.push(c.slug);
+      if (c.image && !c.image.includes("picsum.photos")) {
+        dbImageBySlug[c.slug] = c.image;
+      }
+    }
+    return buildCategoryThumbnailsPayload(products, extraSlugs, dbImageBySlug);
+  }, [initialThumbnails, products, categories]);
+
+  // Produkter som matchar aktiv desktop-kategori (eller diversifierade produkter för "Alla kategorier")
+  const activeCategoryProducts = useMemo(() => {
+    const withRealImg = products.filter((p) =>
+      p.images?.some(
+        (img) =>
+          Boolean(img.url) &&
+          /^https?:\/\//i.test(img.url) &&
+          !img.url.includes("picsum.photos")
+      )
+    );
+    const pool = withRealImg.length > 0 ? withRealImg : products;
+
+    if (!activeDesktopNode) {
+      return pool.slice(0, 15);
+    }
+
+    const subSlugs = activeDesktopNode.subcategories.map((s) => s.matchSlug);
+    const matched = pool.filter(
+      (p) =>
+        matchesCircleCategoryProduct(activeDesktopNode.slug, p) ||
+        p.category?.slug === activeDesktopNode.slug ||
+        subSlugs.some((slug) => matchesCircleCategoryProduct(slug, p))
+    );
+    return matched.slice(0, 15);
+  }, [products, activeDesktopNode]);
+
+  if (unifiedNodes.length === 0) {
     return (
       <div className="max-w-[1340px] mx-auto px-4 sm:px-6 lg:px-[50px] py-16 text-center">
         <h1 className="text-base font-bold text-[#222] mb-2">Kategorier</h1>
@@ -91,37 +157,9 @@ export default function HierarchicalCategoriesView({
     );
   }
 
-  const allSections = [
-    ...categories.map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: c.slug,
-      href: `/category/${c.slug}`,
-      hasImage: Boolean(c.image),
-      icon: c.icon,
-      subLabels: getSubcategoryLabels(c.slug),
-    })),
-    ...EXTRA_MAIN_CATEGORIES.filter(
-      (extra) => !categories.some((c) => c.slug === extra.slug)
-    ).map((extra) => ({
-      id: extra.id,
-      name: extra.name,
-      slug: extra.slug,
-      href: `/category/${extra.targetSlug}`,
-      hasImage: true,
-      icon: null as string | null,
-      subLabels: extra.subcategories,
-    })),
-  ];
-
-  const visibleSections =
-    activeId === "all"
-      ? allSections
-      : allSections.filter((c) => c.id === activeId);
-
   const railItems = [
-    { id: "all", name: "Visa alla" },
-    ...allSections.map((c) => ({ id: c.id, name: c.name })),
+    { id: "all", name: t.allCategories },
+    ...unifiedNodes.map((n) => ({ id: n.id, name: translateCategory(n.name) })),
   ];
 
   return (
@@ -129,92 +167,155 @@ export default function HierarchicalCategoriesView({
       className="bg-white min-h-screen text-[#222]"
       style={{ fontFamily: "Muli, Arial, Helvetica, sans-serif" }}
     >
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-[50px] pt-3 pb-20 md:pb-14">
+      {/* ═══════════════════════════════════════════════════════════
+          MOBILE TWO-PANE CATEGORY DIRECTORY (< lg) — SHEIN m.shein.se
+          Endast EN kategorisektion: "SHOPPA EFTER KATEGORIER"
+          + Integrerad SHEIN-footer längst ned på kategorimenysidan (endast mobil)
+          ═══════════════════════════════════════════════════════════ */}
+      <div className="lg:hidden flex flex-col bg-white">
+        <div className="flex min-h-[460px] border-t border-[#efefef] bg-white">
+          {/* Left Rail: Primary Categories */}
+          <aside
+            aria-label="Huvudkategorier mobil"
+            className="w-[100px] shrink-0 bg-[#f6f6f6] sticky top-[84px] md:top-[104px] self-start max-h-[calc(100dvh-140px)] overflow-y-auto overscroll-contain pb-4"
+          >
+            <ul>
+              {unifiedNodes.map((node) => {
+                const active = mobileRailId === node.id;
+                return (
+                  <li key={node.id}>
+                    <button
+                      type="button"
+                      onClick={() => setMobileRailId(node.id)}
+                      className={`relative w-full min-h-[46px] px-2.5 py-2 text-left text-[12px] leading-[1.25] transition-colors cursor-pointer ${
+                        active
+                          ? "bg-white font-bold text-[#000000]"
+                          : "text-[#555555]"
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2.5 bottom-2.5 w-[3px] bg-[#000000] rounded-r-full"
+                        />
+                      )}
+                      <span className="line-clamp-2">
+                        {translateCategory(node.name)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+
+          {/* Right Pane: Single "SHOPPA EFTER KATEGORIER" Section */}
+          <section
+            aria-label="Underkategorier"
+            className="flex-1 min-w-0 bg-white px-3 pt-3 pb-8"
+          >
+            {activeMobileNode && (
+              <div>
+                <div className="flex items-center justify-between mb-3.5">
+                  <h2 className="text-[12px] font-bold uppercase tracking-wide text-[#111111]">
+                    {t.shopByCategory}
+                  </h2>
+                  <Link
+                    href={activeMobileNode.href}
+                    className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[#666666]"
+                  >
+                    <span>{t.viewAll}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-3 gap-x-2.5 gap-y-4">
+                  <Link
+                    href={activeMobileNode.href}
+                    className="flex flex-col items-center text-center shein-tap"
+                  >
+                    <div className="w-full aspect-square max-w-[76px] rounded-full bg-[#f0eeec] flex items-center justify-center text-[#222222]">
+                      <LayoutGrid className="w-6 h-6" strokeWidth={1.6} />
+                    </div>
+                    <span className="mt-1.5 text-[11px] font-semibold text-[#222222] leading-tight">
+                      {t.viewAll}
+                    </span>
+                  </Link>
+
+                  {activeMobileNode.subcategories.map((sub) => {
+                    const urls = thumbnails.sub[sub.id] ?? thumbnails.main[sub.matchSlug] ?? [];
+                    return (
+                      <Link
+                        key={sub.id}
+                        href={sub.href}
+                        className="flex flex-col items-center text-center shein-tap"
+                      >
+                        <div className="relative w-full aspect-square max-w-[76px] rounded-full overflow-hidden bg-[#f0eeec] border border-[#f0efec]">
+                          <CategoryCircleImage
+                            urls={urls}
+                            alt={translateCategory(sub.name)}
+                            slug={sub.matchSlug}
+                            sizes="76px"
+                            fallback={
+                              <span className="absolute inset-0 flex items-center justify-center">
+                                <LayoutGrid className="w-5 h-5 text-[#999]" />
+                              </span>
+                            }
+                          />
+                        </div>
+                        <span className="mt-1.5 text-[11px] text-[#333333] leading-tight line-clamp-2">
+                          {translateCategory(sub.name)}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Mobil-footer i exakt SHEIN.se kategorimenystil längst ned på kategorimenysidan */}
+        <MobileSheinCategoryFooter withBottomNavPadding />
+      </div>
+
+      {/* ═══════════════════════════════════════════════════════════
+          DESKTOP CATEGORIES DIRECTORY (lg+) — SHEIN.com exact structure
+          Left category sidebar + Single "SHOPPA EFTER KATEGORIER" circle grid
+          + Matching products grid underneath (Mobile lg:hidden untouched above)
+          ═══════════════════════════════════════════════════════════ */}
+      <div className="hidden lg:block max-w-[1440px] mx-auto px-[50px] pt-4 pb-16">
         <h1 className="sr-only">Kategorier</h1>
 
-        {/* Brödsmula (SHEIN: 13-14px, #767676 länkar, #222 aktiv) */}
+        {/* Brödsmula */}
         <nav
           aria-label="Brödsmula"
-          className="flex items-center text-[12px] sm:text-[13px] leading-4 text-[#767676] mb-2.5"
+          className="flex items-center text-[13px] leading-4 text-[#767676] mb-4"
         >
           <Link
             href="/"
-            className="hover:text-[#222] hover:border-b hover:border-[#222] transition-colors"
+            className="hover:text-[#222] hover:underline transition-colors"
           >
-            Hem
+            {t.home}
           </Link>
           <span className="mx-2 text-[#999]" aria-hidden="true">
             /
           </span>
-          <span className="text-[#222]">Kategorier</span>
+          <span className="text-[#222]">
+            {activeDesktopNode
+              ? translateCategory(activeDesktopNode.name)
+              : t.categories}
+          </span>
         </nav>
 
-        {/* Övre kategorinavigering i SHEIN-stil (mobil & dator) med "Visa alla" bredvid kategorierna */}
-        <div
-          role="tablist"
-          aria-label="Kategorinavigering"
-          className="relative flex items-center border-b border-[#ebebeb] bg-white mb-2"
-        >
-          <div
-            ref={topNavRef}
-            className="flex-1 flex items-center gap-5 sm:gap-6 overflow-x-auto scrollbar-none min-w-0 h-[40px]"
-          >
-            {railItems.map((item) => {
-              const active = activeId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveId(item.id)}
-                  className={`relative shrink-0 h-full inline-flex items-center text-[13px] sm:text-[14px] whitespace-nowrap transition-colors cursor-pointer ${
-                    active
-                      ? "font-bold text-[#000000]"
-                      : "font-normal text-[#666666] hover:text-[#000000]"
-                  }`}
-                >
-                  {item.name}
-                  {active && (
-                    <span
-                      className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#000000]"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* SHEIN scrollpilar på dator */}
-          <div className="hidden md:flex items-center gap-0.5 pl-3 bg-white shrink-0">
-            <button
-              type="button"
-              onClick={() => scrollTopNav(-1)}
-              aria-label="Scrolla kategorier vänster"
-              className="w-7 h-7 flex items-center justify-center text-[#666666] hover:text-[#000000] transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.8} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollTopNav(1)}
-              aria-label="Scrolla kategorier höger"
-              className="w-7 h-7 flex items-center justify-center text-[#666666] hover:text-[#000000] transition-colors cursor-pointer"
-            >
-              <ChevronRight className="h-4 w-4" strokeWidth={1.8} />
-            </button>
-          </div>
-        </div>
-
-        {/* Tvåspaltslayout (SHEIN desktop) */}
-        <div className="flex flex-col lg:flex-row items-start">
-          {/* Vänster kategorirail (256px på desktop) */}
+        {/* SHEIN.com Desktop 2-Column Category Menu */}
+        <div className="flex items-start border border-[#efefef] bg-white">
+          {/* Vänster kategorirail (SHEIN.se stil: #f7f7f7 bakgrund, aktiv vit rad med högerpil) */}
           <aside
             aria-label="Huvudkategorier"
-            className="hidden lg:block w-[256px] shrink-0 border-r border-[#ebebeb] pr-4 py-4 sticky top-4"
+            className="w-[232px] shrink-0 bg-[#f7f7f7] border-r border-[#efefef] py-2 sticky top-4"
           >
-            <ul className="space-y-0.5">
+            <ul>
               {railItems.map((item) => {
                 const active = activeId === item.id;
                 return (
@@ -222,16 +323,25 @@ export default function HierarchicalCategoriesView({
                     <button
                       type="button"
                       onClick={() => setActiveId(item.id)}
-                      className={`w-full h-[38px] px-3 flex items-center justify-between text-left text-[13px] transition-colors cursor-pointer ${
+                      onMouseEnter={() => setActiveId(item.id)}
+                      className={`relative w-full h-[40px] px-4 flex items-center justify-between text-left text-[13px] transition-colors cursor-pointer ${
                         active
-                          ? "bg-[#ebebeb] text-[#222] font-bold"
-                          : "text-[#222] hover:bg-[#f6f6f6]"
+                          ? "bg-white text-[#000000] font-bold"
+                          : "text-[#444444] hover:bg-[#efefef]/80 hover:text-[#000000]"
                       }`}
                     >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2 bottom-2 w-[3px] bg-[#000000]"
+                        />
+                      )}
                       <span className="truncate">{item.name}</span>
                       <ChevronRight
-                        className="w-4 h-4 shrink-0 text-[#222]/30"
-                        strokeWidth={1.75}
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? "text-[#222222]" : "text-[#bbbbbb]"
+                        }`}
+                        strokeWidth={1.8}
                         aria-hidden="true"
                       />
                     </button>
@@ -241,182 +351,207 @@ export default function HierarchicalCategoriesView({
             </ul>
           </aside>
 
-          {/* Höger innehållsyta — visar samtliga kategorier automatiskt från start */}
-          <div className="w-full flex-1 min-w-0 lg:pl-8 py-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-8">
-              {/* Utvald grupp (visas i "Alla kategorier"-vyn) */}
-              {activeId === "all" &&
-                QUICK_GROUPS.map((group) => (
-                  <section
-                    key={group.title}
-                    className="md:border-r md:border-[#ebebeb] md:pr-6 last:border-r-0"
+          {/* Höger innehållsyta — EN enhetlig "SHOPPA EFTER KATEGORIER"-sektion + produkter */}
+          <div className="flex-1 min-w-0 px-8 py-6 space-y-8">
+            {/* Endast EN kategorisektion (SHEIN.com "SHOPPA EFTER KATEGORIER") */}
+            <section aria-label="Shoppa efter kategorier">
+              <div className="flex items-center justify-between mb-5 pb-2.5 border-b border-[#f0f0f0]">
+                <h2 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[#c44a01]">
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
                   >
-                    <h2 className="flex items-center gap-1.5 text-sm font-bold uppercase leading-[1.14] text-[#c44a01] mb-3.5">
-                      <svg
-                        width="15"
-                        height="15"
-                        viewBox="0 0 16 16"
-                        fill="currentColor"
-                        aria-hidden="true"
-                      >
-                        <rect x="1" y="1" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="6.25" y="1" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="11.5" y="1" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="1" y="6.25" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="6.25" y="6.25" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="11.5" y="6.25" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="1" y="11.5" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="6.25" y="11.5" width="3.5" height="3.5" rx="0.5" />
-                        <rect x="11.5" y="11.5" width="3.5" height="3.5" rx="0.5" />
-                      </svg>
-                      {group.title}
-                    </h2>
+                    <rect x="1" y="1" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="6.25" y="1" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="11.5" y="1" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="1" y="6.25" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="6.25" y="6.25" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="11.5" y="6.25" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="1" y="11.5" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="6.25" y="11.5" width="3.5" height="3.5" rx="0.5" />
+                    <rect x="11.5" y="11.5" width="3.5" height="3.5" rx="0.5" />
+                  </svg>
+                  <span>
+                    {activeDesktopNode
+                      ? `${t.shopByCategory} — ${translateCategory(activeDesktopNode.name)}`
+                      : t.shopByCategory}
+                  </span>
+                </h2>
 
-                    <ul className="grid grid-cols-3 gap-x-2 gap-y-3">
-                      {group.items.map((item, itemIdx) => {
-                        const imgUrl = pickProductImageForTile(
-                          products,
-                          [item.label],
-                          itemIdx,
-                          `https://picsum.photos/seed/${item.seed}/160/160`
-                        );
-                        return (
-                          <li key={item.label}>
-                            <Link
-                              href={item.href}
-                              className="group flex flex-col items-center py-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black rounded-sm"
-                            >
-                              <span
-                                className="relative block w-16 h-16 sm:w-[76px] sm:h-[76px] overflow-hidden"
-                                style={SHEIN_CIRCLE_SHAPE_STYLE}
-                              >
-                                <span
-                                  className="absolute inset-0 block"
-                                  style={SHEIN_CIRCLE_COUNTER_ROTATE}
-                                >
-                                  {imgUrl && (
-                                    <Image
-                                      src={imgUrl}
-                                      alt=""
-                                      fill
-                                      sizes="(max-width: 640px) 64px, 76px"
-                                      className="object-cover"
-                                      unoptimized
-                                    />
-                                  )}
-                                  {item.tag && (
-                                    <span
-                                      className="absolute bottom-0 inset-x-0 text-[9px] font-bold text-white text-center leading-[14px]"
-                                      style={{
-                                        background:
-                                          "linear-gradient(91deg, #f54d3b 0.48%, #ff831e 100.48%)",
-                                      }}
-                                    >
-                                      {item.tag}
-                                    </span>
-                                  )}
-                                </span>
-                              </span>
-                              <span className="mt-2 text-xs text-black text-center font-normal leading-[1.35] line-clamp-2">
-                                {item.label}
-                              </span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ))}
+                <Link
+                  href={activeDesktopNode ? activeDesktopNode.href : "/products"}
+                  className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-[#555555] hover:text-[#000000] transition-colors"
+                >
+                  <span>
+                    {activeDesktopNode
+                      ? `${t.viewAll} · ${translateCategory(activeDesktopNode.name)}`
+                      : t.allProducts}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
 
-              {/* Huvudkategorier (databas + kompletterande huvudkategorier) */}
-              {visibleSections.map((category, idx) => {
-                const isFirstSingle = activeId !== "all" && idx === 0;
-
-                return (
-                  <section
-                    key={category.id}
-                    aria-labelledby={`cat-${category.id}`}
-                    className={`${
-                      activeId === "all"
-                        ? "md:border-r md:border-[#ebebeb] md:pr-6 xl:[&:nth-child(3n)]:border-r-0"
-                        : "col-span-full"
-                    }`}
-                  >
-                    <h2
-                      id={`cat-${category.id}`}
-                      className="mb-3.5"
+              {/* Cirkelrutnät: huvudkategorier vid "Alla", underkategorier vid vald kategori */}
+              {!activeDesktopNode ? (
+                <ul className="grid grid-cols-5 xl:grid-cols-6 gap-x-5 gap-y-6">
+                  {unifiedNodes.map((node) => {
+                    const urls = thumbnails.main[node.slug] ?? [];
+                    return (
+                      <li key={node.id}>
+                        <Link
+                          href={node.href}
+                          className="group flex flex-col items-center text-center outline-none focus-visible:ring-2 focus-visible:ring-black rounded-sm"
+                        >
+                          <span className="relative block w-[82px] h-[82px] rounded-full overflow-hidden bg-[#f0eeec] border border-[#eceae6] group-hover:border-[#222222] transition-colors">
+                            <CategoryCircleImage
+                              urls={urls}
+                              alt={translateCategory(node.name)}
+                              slug={node.slug}
+                              sizes="82px"
+                              className="group-hover:scale-105 transition-transform duration-300"
+                              fallback={<CircleFallback icon={node.icon} />}
+                            />
+                          </span>
+                          <span className="mt-2 text-[12px] text-[#222222] group-hover:text-[#000000] group-hover:underline leading-[1.35] line-clamp-2">
+                            {translateCategory(node.name)}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <ul className="grid grid-cols-5 xl:grid-cols-6 gap-x-5 gap-y-6">
+                  <li>
+                    <Link
+                      href={activeDesktopNode.href}
+                      className="group flex flex-col items-center text-center outline-none focus-visible:ring-2 focus-visible:ring-black rounded-sm"
                     >
+                      <span className="w-[82px] h-[82px] rounded-full bg-[#f0eeec] border border-[#eceae6] group-hover:border-[#222222] flex items-center justify-center text-[#222222] transition-colors">
+                        <LayoutGrid className="w-6 h-6" strokeWidth={1.6} />
+                      </span>
+                      <span className="mt-2 text-[12px] font-semibold text-[#222222] leading-[1.35]">
+                        {t.viewAll}
+                      </span>
+                    </Link>
+                  </li>
+
+                  {activeDesktopNode.subcategories.map((sub) => {
+                    const urls = thumbnails.sub[sub.id] ?? thumbnails.main[sub.matchSlug] ?? [];
+                    return (
+                      <li key={sub.id}>
+                        <Link
+                          href={sub.href}
+                          className="group flex flex-col items-center text-center outline-none focus-visible:ring-2 focus-visible:ring-black rounded-sm"
+                        >
+                          <span className="relative block w-[82px] h-[82px] rounded-full overflow-hidden bg-[#f0eeec] border border-[#eceae6] group-hover:border-[#222222] transition-colors">
+                            <CategoryCircleImage
+                              urls={urls}
+                              alt={translateCategory(sub.name)}
+                              slug={sub.matchSlug}
+                              sizes="82px"
+                              className="group-hover:scale-105 transition-transform duration-300"
+                              fallback={<CircleFallback icon={activeDesktopNode.icon} />}
+                            />
+                          </span>
+                          <span className="mt-2 text-[12px] text-[#222222] group-hover:text-[#000000] group-hover:underline leading-[1.35] line-clamp-2">
+                            {translateCategory(sub.name)}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {/* Tillhörande produkter för vald kategori (eller populära produkter under "Alla") */}
+            {activeCategoryProducts.length > 0 && (
+              <section
+                aria-label={
+                  activeDesktopNode
+                    ? translateCategory(activeDesktopNode.name)
+                    : t.featuredProducts
+                }
+                className="pt-6 border-t border-[#efefef]"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-[13px] font-bold uppercase tracking-wide text-[#222222]">
+                    {activeDesktopNode
+                      ? translateCategory(activeDesktopNode.name)
+                      : t.featuredProducts}
+                  </h3>
+                  <Link
+                    href={activeDesktopNode ? activeDesktopNode.href : "/products"}
+                    className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-[#222222] hover:text-[#fa6338] transition-colors"
+                  >
+                    <span>{t.viewAll}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-4 xl:grid-cols-5 gap-4">
+                  {activeCategoryProducts.map((prod) => {
+                    const img =
+                      prod.images?.find(
+                        (i) =>
+                          Boolean(i.url) &&
+                          /^https?:\/\//i.test(i.url) &&
+                          !i.url.includes("picsum.photos")
+                      )?.url ??
+                      prod.images?.[0]?.url ??
+                      null;
+                    const hasDisc =
+                      prod.compare_price !== null &&
+                      prod.compare_price > prod.price;
+                    return (
                       <Link
-                        href={category.href}
-                        className={`group inline-flex items-center gap-1 text-sm font-bold uppercase leading-[1.14] transition-colors hover:text-[#c44a01] ${
-                          isFirstSingle ? "text-[#c44a01]" : "text-black"
-                        }`}
+                        key={prod.id}
+                        href={`/products/${prod.slug}`}
+                        className="group block"
                       >
-                        <span>{category.name}</span>
-                        <ChevronRight
-                          className="h-4 w-4 text-[#999] transition-transform group-hover:translate-x-0.5 group-hover:text-[#c44a01]"
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
+                        <div className="relative aspect-[3/4] bg-[#f6f6f6] overflow-hidden rounded-[2px]">
+                          {img ? (
+                            <Image
+                              src={img}
+                              alt={prod.name}
+                              fill
+                              sizes="200px"
+                              className="object-cover group-hover:scale-105 transition-transform duration-300"
+                              unoptimized
+                            />
+                          ) : (
+                            <span className="absolute inset-0 flex items-center justify-center">
+                              <ShoppingBag className="w-6 h-6 text-[#cccccc]" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-[12px] text-[#222222] truncate group-hover:underline">
+                          {prod.name}
+                        </p>
+                        <div className="mt-0.5 flex items-baseline gap-1.5">
+                          <span
+                            className={`text-[14px] font-bold ${
+                              hasDisc ? "text-[#fa6338]" : "text-[#222222]"
+                            }`}
+                          >
+                            {formatPrice(prod.price)}
+                          </span>
+                          {hasDisc && (
+                            <span className="text-[11px] text-[#999999] line-through">
+                              {formatPrice(prod.compare_price!)}
+                            </span>
+                          )}
+                        </div>
                       </Link>
-                    </h2>
-
-                    <ul
-                      className={`grid gap-x-2 gap-y-3 ${
-                        activeId === "all"
-                          ? "grid-cols-3"
-                          : "grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7"
-                      }`}
-                    >
-                      {category.subLabels.map((label, i) => {
-                        const subImgUrl = pickProductImageForTile(
-                          products,
-                          [label, category.name, category.slug],
-                          idx * 6 + i,
-                          category.hasImage
-                            ? `https://picsum.photos/seed/${category.slug}-${i}/160/160`
-                            : null
-                        );
-                        return (
-                          <li key={label}>
-                            <Link
-                              href={category.href}
-                              className="group flex flex-col items-center py-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black rounded-sm"
-                            >
-                              <span
-                                className="relative block w-16 h-16 sm:w-[76px] sm:h-[76px] overflow-hidden"
-                                style={SHEIN_CIRCLE_SHAPE_STYLE}
-                              >
-                                <span
-                                  className="absolute inset-0 block"
-                                  style={SHEIN_CIRCLE_COUNTER_ROTATE}
-                                >
-                                  {subImgUrl ? (
-                                    <Image
-                                      src={subImgUrl}
-                                      alt=""
-                                      fill
-                                      sizes="(max-width: 640px) 64px, 76px"
-                                      className="object-cover"
-                                      unoptimized
-                                    />
-                                  ) : (
-                                    <CircleFallback icon={category.icon} />
-                                  )}
-                                </span>
-                              </span>
-                              <span className="mt-2 text-xs text-black text-center font-normal leading-[1.35] line-clamp-2">
-                                {label}
-                              </span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
         </div>
       </div>

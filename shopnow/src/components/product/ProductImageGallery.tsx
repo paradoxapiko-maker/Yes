@@ -1,21 +1,27 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
-import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Share2, X, ZoomIn } from "lucide-react";
 import type { ProductImage } from "@/types";
 
 interface ProductImageGalleryProps {
   images: ProductImage[];
   productName: string;
   productSlug: string;
+  onShare?: () => void;
+  linkCopied?: boolean;
 }
 
 export default function ProductImageGallery({
   images,
   productName,
   productSlug,
+  onShare,
+  linkCopied = false,
 }: ProductImageGalleryProps) {
+  const router = useRouter();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const mobileTrackRef = useRef<HTMLDivElement>(null);
@@ -68,7 +74,33 @@ export default function ProductImageGallery({
   return (
     <div className="w-full">
       {/* ── MOBILE: Full-bleed swipeable carousel (SHEIN m-site style) ── */}
-      <div className="md:hidden relative -mx-3 sm:mx-0 bg-[#f6f6f6]">
+      <div className="md:hidden relative -mx-3 sm:-mx-5 bg-[#f6f6f6]">
+        {/* Floating translucent Back & Share buttons (SHEIN mobile PDP overlay) */}
+        <div className="absolute top-3 inset-x-3 z-10 flex items-center justify-between pointer-events-none">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            aria-label="Tillbaka"
+            className="pointer-events-auto w-8 h-8 rounded-full bg-black/40 backdrop-blur-[2px] text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" strokeWidth={2} />
+          </button>
+          {onShare && (
+            <button
+              type="button"
+              onClick={onShare}
+              aria-label="Dela produkt"
+              className="pointer-events-auto w-8 h-8 rounded-full bg-black/40 backdrop-blur-[2px] text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+            >
+              {linkCopied ? (
+                <Check className="w-4 h-4 text-[#4ade80]" strokeWidth={2.5} />
+              ) : (
+                <Share2 className="w-4 h-4" strokeWidth={2} />
+              )}
+            </button>
+          )}
+        </div>
+
         <div
           ref={mobileTrackRef}
           onScroll={handleMobileScroll}

@@ -1,20 +1,51 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Heart } from "lucide-react";
+import { HeartAddIcon, SheinAddToCartIcon } from "@/components/ui/CustomIcons";
 import type { Product } from "@/types";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
+import MobileSheinTrendsPill from "./MobileSheinTrendsPill";
+import {
+  getDesktopBadgeClassName,
+  getDesktopProductBadge,
+  getProductPricing,
+  type ProductCardSection,
+} from "@/lib/productCardBadge";
 
 interface FeaturedProductCardProps {
   product: Product;
+  section?: ProductCardSection;
 }
 
-export default function FeaturedProductCard({ product }: FeaturedProductCardProps) {
+function FeaturedProductCardInner({
+  product,
+  section = "default",
+}: FeaturedProductCardProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [cartAdded, setCartAdded] = useState(false);
+  const [wishlisted, setWishlisted] = useState(false);
   const [hoveredVariantId, setHoveredVariantId] = useState<string | null>(null);
   const addItem = useCartStore((s) => s.addItem);
+  const { formatPrice, formatPriceParts, t } = useLocale();
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const next = !wishlisted;
+    setWishlisted(next);
+    try {
+      if (next) {
+        localStorage.setItem(`shopnow-wishlist-${product.id}`, "1");
+      } else {
+        localStorage.removeItem(`shopnow-wishlist-${product.id}`);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const activeVariant = hoveredVariantId
     ? product.variants?.find((v) => v.id === hoveredVariantId) ?? null
@@ -30,30 +61,31 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
   const hoverImage =
     !activeVariant && product.images && product.images.length > 1
       ? product.images[1].url
-      : primaryImage;
+      : null;
 
   const hasVariants = Boolean(product.variants && product.variants.length > 1);
+  const trendsMode: "store" | "hashtag" =
+    product.id.charCodeAt(product.id.length - 1) % 3 === 0
+      ? "hashtag"
+      : "store";
 
-  const hasDiscount =
-    product.compare_price !== null && product.compare_price > product.price;
-  const discountPercent = hasDiscount
-    ? Math.round(
-        ((product.compare_price! - product.price) / product.compare_price!) * 100
-      )
-    : null;
+  const displayProduct = activeVariant ?? product;
+  const { hasDiscount, discountPercent } = getProductPricing(displayProduct);
+  const desktopBadge = getDesktopProductBadge(product, section);
+  const priceParts = formatPriceParts(displayProduct.price);
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     if (product.stock > 0) {
       addItem(product, 1);
       setCartAdded(true);
-      setTimeout(() => setCartAdded(false), 1500);
+      setTimeout(() => setCartAdded(false), 1400);
     }
   };
 
   return (
     <article
-      className="group flex flex-col bg-transparent transition-shadow duration-200 hover:shadow-[0_0_8px_0_rgba(0,0,0,0.12)]"
+      className="product-card-cv shein-card-hover group flex flex-col bg-white md:bg-transparent md:p-0 rounded-[6px] md:rounded-none overflow-hidden md:overflow-visible"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => {
         setIsHovered(false);
@@ -63,30 +95,32 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
       {/* Image Container - SHEIN 3:4 portrait card */}
       <Link
         href={`/products/${product.slug}`}
-        className="block relative aspect-[3/4] overflow-hidden rounded-[1px] bg-black/[0.03]"
+        className="block relative aspect-[3/4] overflow-hidden rounded-none bg-[#f6f6f6]"
       >
         {/* Main Image */}
         <Image
           src={primaryImage}
           alt={product.name}
           fill
-          className={`object-cover transition-opacity duration-500 ${
-            isHovered && hoverImage !== primaryImage ? "opacity-0" : "opacity-100"
+          loading="lazy"
+          decoding="async"
+          className={`object-cover shein-img-zoom transition-opacity duration-300 ${
+            isHovered && hoverImage && hoverImage !== primaryImage
+              ? "opacity-0"
+              : "opacity-100"
           }`}
           sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
           unoptimized
-          key={primaryImage}
         />
 
-        {/* Secondary Hover Image */}
-        {hoverImage !== primaryImage && (
+        {/* Secondary Hover Image — only mounted on desktop hover to save mobile bandwidth & DOM */}
+        {isHovered && hoverImage && hoverImage !== primaryImage && (
           <Image
             src={hoverImage}
             alt={`${product.name} - alternativ vy`}
             fill
-            className={`object-cover transition-opacity duration-500 ${
-              isHovered ? "opacity-100" : "opacity-0"
-            }`}
+            decoding="async"
+            className="object-cover shein-img-zoom opacity-100 transition-opacity duration-300"
             sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
             unoptimized
           />
@@ -95,10 +129,10 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
         {/* SHEIN vertical color-swatch pill (bottom-right) */}
         {hasVariants && (
           <div
-            className="absolute right-2 bottom-2 flex flex-col items-center gap-1 rounded-full px-1 py-1.5"
+            className="absolute right-1.5 bottom-1.5 md:right-2 md:bottom-2 flex flex-col items-center gap-[3px] md:gap-1 rounded-full px-[3px] py-[4px] md:px-1 md:py-1.5"
             style={{
-              backgroundColor: "rgba(0, 0, 0, 0.3)",
-              border: "0.5px solid rgba(255, 255, 255, 0.3)",
+              backgroundColor: "rgba(0, 0, 0, 0.34)",
+              border: "0.5px solid rgba(255, 255, 255, 0.35)",
             }}
             onClick={(e) => e.preventDefault()}
           >
@@ -113,7 +147,7 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
                   key={variant.id}
                   onMouseEnter={() => setHoveredVariantId(variant.id)}
                   onMouseLeave={() => setHoveredVariantId(null)}
-                  className={`relative block w-[14px] h-[14px] rounded-full overflow-hidden border transition-transform ${
+                  className={`relative block w-[13px] h-[13px] md:w-[14px] md:h-[14px] rounded-full overflow-hidden border transition-transform ${
                     hoveredVariantId === variant.id
                       ? "border-white scale-110"
                       : "border-white/80"
@@ -123,6 +157,8 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
                     src={variantImage}
                     alt={variant.color || variant.name}
                     fill
+                    loading="lazy"
+                    decoding="async"
                     className="object-cover"
                     unoptimized
                     sizes="14px"
@@ -130,58 +166,118 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
                 </span>
               );
             })}
-            <span className="text-[10px] leading-none text-white font-medium">
+            <span
+              className={`${
+                product.variants!.length <= 3 ? "hidden md:inline" : ""
+              } text-[9px] md:text-[10px] leading-none text-white font-medium`}
+            >
               {product.variants!.length}
             </span>
           </div>
         )}
 
+        {/* Desktop-only SHEIN hover Wishlist Heart (top-right) */}
+        <button
+          type="button"
+          onClick={handleToggleWishlist}
+          aria-label={wishlisted ? t.removeFromWishlist : t.saveToWishlist}
+          className={`hidden md:flex absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 items-center justify-center transition-opacity cursor-pointer ${
+            wishlisted
+              ? "opacity-100 text-[#e21882]"
+              : "opacity-0 group-hover:opacity-100 text-[#222222] hover:text-[#e21882]"
+          }`}
+        >
+          {wishlisted ? (
+            <Heart
+              className="w-4 h-4 fill-[#e21882]"
+              strokeWidth={1.75}
+            />
+          ) : (
+            <HeartAddIcon className="w-4 h-4" />
+          )}
+        </button>
+
         {/* Out of Stock Overlay */}
         {product.stock === 0 && (
           <div className="absolute inset-0 bg-white/85 flex items-center justify-center">
             <span className="text-xs font-bold text-[#959595] tracking-wider">
-              SLUTSÅLD
+              {t.soldOut}
             </span>
           </div>
         )}
       </Link>
 
-      {/* Product Info - SHEIN bottom wrapper (6px top padding, 2px bottom padding) */}
-      <div className="pt-[6px] pb-[2px]">
-        {/* Product Name - 14px/16px single-line ellipsis (#000 -> #222 hover underline) */}
-        <Link href={`/products/${product.slug}`} className="block pb-[1px]">
-          <div className="text-[13px] sm:text-[14px] text-black leading-[16px] truncate hover:text-[#222222] hover:underline text-left">
-            {product.name}
+      {/* Product Info - exact SHEIN layout matching reference */}
+      <div className="px-2 pt-2 pb-2 md:px-0 md:pt-2 md:pb-1">
+        {/* Mobile-only SHEIN "Trender | Category ›" pill strip — strictly for Trender section */}
+        {desktopBadge?.variant === "trends" && (
+          <MobileSheinTrendsPill
+            categoryName={product.category?.name}
+            categorySlug={product.category?.slug}
+            productSlug={product.slug}
+            mode={trendsMode}
+            hideClassName="md:hidden"
+          />
+        )}
+
+        <Link
+          href={`/products/${product.slug}`}
+          className="flex items-center gap-1"
+        >
+          {desktopBadge && (
+            <span
+              className={`${
+                desktopBadge.variant === "trends"
+                  ? "hidden md:inline-flex"
+                  : "inline-flex"
+              } shrink-0 items-center text-[10px] leading-[15px] px-[5px] py-[0.5px] rounded-[2px] ${getDesktopBadgeClassName(
+                desktopBadge.variant
+              )}`}
+            >
+              {desktopBadge.variant === "trends"
+                ? t.trends
+                : desktopBadge.variant === "new-arrivals"
+                  ? t.newBadge
+                  : t.topPick}
+            </span>
+          )}
+          <div className="text-[12.5px] md:text-[13px] font-normal text-[#222222] leading-[17px] md:leading-[19px] truncate group-hover:text-[#000000] hover:underline text-left">
+            {displayProduct.name}
           </div>
         </Link>
 
-        {/* Price & Pill Cart+ Button - 4px top margin */}
-        <div className="flex items-center justify-between gap-1.5 mt-1">
+        {/* Price + rounded-full cart+ pill button */}
+        <div className="flex items-center justify-between gap-1.5 md:gap-2 mt-1 md:mt-1">
           <Link
             href={`/products/${product.slug}`}
-            className="flex items-baseline flex-wrap gap-x-1 min-w-0"
+            className="flex items-baseline flex-wrap gap-x-1.5 min-w-0"
           >
             <span
-              className={`inline-flex items-baseline font-bold leading-[20px] ${
-                hasDiscount ? "text-[#fa6338]" : "text-[#222222]"
+              className={`inline-flex items-baseline font-bold leading-none md:leading-[22px] ${
+                hasDiscount ? "text-[#fa6338]" : "text-[#000000]"
               }`}
             >
-              <span
-                className={`${
-                  hasDiscount ? "text-[16px]" : "text-[15px]"
-                } tracking-tight`}
-              >
-                {product.price}
+              {priceParts.prefix && (
+                <span className="text-[11px] md:text-[12px] font-bold">
+                  {priceParts.prefix}
+                </span>
+              )}
+              <span className="text-[16px] md:text-[18px] tracking-[-0.02em]">
+                {priceParts.number}
               </span>
-              <span className="text-[11px] font-bold">kr</span>
+              {priceParts.suffix && (
+                <span className="text-[11px] md:text-[12.5px] font-bold">
+                  {priceParts.suffix}
+                </span>
+              )}
             </span>
             {hasDiscount && (
               <>
-                <span className="text-[12px] text-[#959595] line-through leading-none ml-[2px]">
-                  {product.compare_price}kr
+                <span className="text-[11px] md:text-[12px] text-[#999999] line-through leading-none">
+                  {formatPrice(displayProduct.compare_price!)}
                 </span>
-                {discountPercent !== null && discountPercent > 0 && (
-                  <span className="text-[11px] font-medium text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[3px] leading-[14px]">
+                {discountPercent !== null && (
+                  <span className="hidden md:inline-flex items-center text-[10.5px] font-semibold text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[4px] leading-[15px]">
                     -{discountPercent}%
                   </span>
                 )}
@@ -189,23 +285,23 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
             )}
           </Link>
 
-          {/* SHEIN Pill Outline Cart+ Button (42x26px) */}
+          {/* SHEIN original rounded-full cart+ pill */}
           <button
             type="button"
             onClick={handleAddToCart}
             disabled={product.stock === 0}
-            className={`shrink-0 w-[42px] h-[26px] px-[10px] inline-flex items-center justify-center rounded-full border transition-transform duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`shein-tap inline-flex shrink-0 w-[42px] h-[26px] md:w-[50px] md:h-[30px] items-center justify-center rounded-full border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
               cartAdded
-                ? "bg-[#222222] border-[#222222] text-white"
-                : "bg-white border-[#222222] text-black hover:scale-[1.08]"
+                ? "shein-micro-pop bg-[#222222] border-[#222222] text-white"
+                : "bg-white border-[#222222] text-[#222222] hover:bg-[#222222] hover:text-white"
             }`}
-            aria-label="Lägg till i varukorg"
+            aria-label={t.addToCart}
           >
             {cartAdded ? (
               <svg
-                width="14"
-                height="14"
-                className="w-3.5 h-3.5 shrink-0"
+                width="16"
+                height="16"
+                className="w-4 h-4 shrink-0"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.5"
@@ -218,24 +314,7 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
                 />
               </svg>
             ) : (
-              <svg
-                width="16"
-                height="16"
-                className="w-4 h-4 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M12 7.5v3m-1.5-1.5h3"
-                />
-                <circle cx="8.25" cy="19.5" r="1.15" fill="currentColor" stroke="none" />
-                <circle cx="17.25" cy="19.5" r="1.15" fill="currentColor" stroke="none" />
-              </svg>
+              <SheinAddToCartIcon className="w-[19px] h-[19px] md:w-[22px] md:h-[22px] shrink-0" />
             )}
           </button>
         </div>
@@ -243,3 +322,6 @@ export default function FeaturedProductCard({ product }: FeaturedProductCardProp
     </article>
   );
 }
+
+const FeaturedProductCard = memo(FeaturedProductCardInner);
+export default FeaturedProductCard;

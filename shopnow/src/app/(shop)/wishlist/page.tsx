@@ -6,15 +6,20 @@ import Link from "next/link";
 import {
   Check,
   ChevronLeft,
-  Headphones,
   Heart,
-  Package,
   ShoppingBag,
-  ShoppingCart,
   Trash2,
-  User,
 } from "lucide-react";
+import {
+  CustomerServiceIcon,
+  HeartAddIcon,
+  SheinAddToCartIcon,
+  ShoppingBasketFavoriteIcon,
+  ShoppingCartOrderIcon,
+  UserAccountIcon,
+} from "@/components/ui/CustomIcons";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
 import { useHydration } from "@/hooks/useHydration";
 import type { Product } from "@/types";
 
@@ -86,6 +91,7 @@ function getVariantOptions(product: Product) {
 export default function WishlistPage() {
   const hydrated = useHydration();
   const addItem = useCartStore((s) => s.addItem);
+  const { formatPrice, t } = useLocale();
   const cartCount = useCartStore((s) => s.itemCount());
 
   const [allProducts, setAllProducts] = useState<Product[]>([]);
@@ -101,7 +107,7 @@ export default function WishlistPage() {
   useEffect(() => {
     let cancelled = false;
 
-    fetch("/api/products")
+    fetch("/api/products?compact=1")
       .then((res) => (res.ok ? (res.json() as Promise<Product[]>) : []))
       .then((data) => {
         if (!cancelled) {
@@ -209,14 +215,14 @@ export default function WishlistPage() {
           <ChevronLeft className="h-5 w-5" strokeWidth={1.8} />
         </Link>
 
-        <h1 className="text-[16px] font-bold text-[#000000]">Önskelista</h1>
+        <h1 className="text-[16px] font-bold text-[#000000]">{t.wishlist}</h1>
 
         <Link
           href="/cart"
-          aria-label="Varukorg"
+          aria-label={t.cart}
           className="relative flex h-8 w-8 items-center justify-center text-[#000000]"
         >
-          <ShoppingCart className="h-5 w-5" strokeWidth={1.7} />
+          <ShoppingBasketFavoriteIcon className="h-5 w-5" />
           {displayCartCount > 0 && (
             <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#fa6338] px-1 text-[9px] font-bold text-white">
               {displayCartCount > 99 ? "99+" : displayCartCount}
@@ -228,33 +234,33 @@ export default function WishlistPage() {
       <div className="mx-auto max-w-[1350px] px-0 sm:px-6 pt-0 lg:pt-4">
         {/* Brödsmula (desktop — SHEIN "Hem / Önskelista") */}
         <nav
-          aria-label="Brödsmula"
+          aria-label="Breadcrumb"
           className="hidden lg:flex items-center gap-2 text-[12px] text-[#767676] mb-5"
         >
           <Link href="/" className="hover:text-[#222222] transition-colors">
-            Hem
+            {t.home}
           </Link>
           <span>/</span>
           <Link
             href="/konto"
             className="hover:text-[#222222] transition-colors"
           >
-            Egen sida
+            {t.myPage}
           </Link>
           <span>/</span>
-          <span className="text-[#222222]">Önskelista</span>
+          <span className="text-[#222222]">{t.wishlist}</span>
         </nav>
 
         <div className="flex items-start gap-8">
           {/* Vänster kontomeny (desktop — SHEIN 220px Egen sida) */}
           <aside className="hidden lg:block w-[220px] shrink-0 pt-1">
             <h2 className="mb-5 text-[18px] font-bold text-[#222222]">
-              Egen sida
+              {t.myPage}
             </h2>
             <div className="space-y-5 text-[13px]">
               <div>
                 <p className="mb-2.5 text-[14px] font-bold text-[#222222]">
-                  Mitt Konto
+                  {t.myAccount}
                 </p>
                 <ul className="space-y-2 text-[#666666]">
                   <li>
@@ -262,8 +268,8 @@ export default function WishlistPage() {
                       href="/konto"
                       className="flex items-center gap-2 hover:text-[#000000] transition-colors"
                     >
-                      <User className="h-4 w-4" strokeWidth={1.6} />
-                      <span>Översikt</span>
+                      <UserAccountIcon className="h-4 w-4" />
+                      <span>{t.account}</span>
                     </Link>
                   </li>
                   <li>
@@ -271,8 +277,8 @@ export default function WishlistPage() {
                       href="/account"
                       className="flex items-center gap-2 hover:text-[#000000] transition-colors"
                     >
-                      <User className="h-4 w-4" strokeWidth={1.6} />
-                      <span>Min Profil</span>
+                      <UserAccountIcon className="h-4 w-4" />
+                      <span>{t.myProfile}</span>
                     </Link>
                   </li>
                   <li>
@@ -280,8 +286,8 @@ export default function WishlistPage() {
                       href="/orders"
                       className="flex items-center gap-2 hover:text-[#000000] transition-colors"
                     >
-                      <Package className="h-4 w-4" strokeWidth={1.6} />
-                      <span>Mina Beställningar</span>
+                      <ShoppingCartOrderIcon className="h-4 w-4" />
+                      <span>{t.myOrders}</span>
                     </Link>
                   </li>
                 </ul>
@@ -289,7 +295,7 @@ export default function WishlistPage() {
 
               <div className="border-t border-[#f0f0f0] pt-4">
                 <p className="mb-2.5 text-[14px] font-bold text-[#222222]">
-                  Min Oro
+                  {t.myWishlist}
                 </p>
                 <ul className="space-y-2">
                   <li>
@@ -297,11 +303,8 @@ export default function WishlistPage() {
                       href="/wishlist"
                       className="flex items-center gap-2 font-bold text-[#000000]"
                     >
-                      <Heart
-                        className="h-4 w-4 fill-[#000000] text-[#000000]"
-                        strokeWidth={1.6}
-                      />
-                      <span>Önskelista</span>
+                      <HeartAddIcon className="h-4 w-4 text-[#000000]" />
+                      <span>{t.wishlist}</span>
                     </Link>
                   </li>
                 </ul>
@@ -312,8 +315,8 @@ export default function WishlistPage() {
                   href="/contact"
                   className="flex items-center gap-2 text-[#666666] hover:text-[#000000] transition-colors"
                 >
-                  <Headphones className="h-4 w-4" strokeWidth={1.6} />
-                  <span>Kundservice</span>
+                  <CustomerServiceIcon className="h-4 w-4" />
+                  <span>{t.customerService}</span>
                 </Link>
               </div>
             </div>
@@ -323,13 +326,13 @@ export default function WishlistPage() {
           <div className="min-w-0 flex-1">
             {/* Desktop centrerad rubrik */}
             <h1 className="hidden lg:block text-center text-[24px] font-bold uppercase tracking-wide text-[#222222] mb-4">
-              Min önskelista
+              {t.myWishlist}
             </h1>
 
             {/* SHEIN 50/50 primärflikar (ARTIKLAR / PRISSÄNKT) */}
             <div
               role="tablist"
-              aria-label="Önskelista flikar"
+              aria-label={t.wishlist}
               className="grid grid-cols-2 border-b border-[#ebebeb] bg-white"
             >
               <button
@@ -343,7 +346,7 @@ export default function WishlistPage() {
                     : "font-normal text-[#767676] hover:text-[#222222]"
                 }`}
               >
-                Artiklar({savedProducts.length})
+                {t.savedItems}({savedProducts.length})
                 {activeTab === "items" && (
                   <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-8 lg:w-28 h-[3px] bg-[#222222]" />
                 )}
@@ -360,7 +363,7 @@ export default function WishlistPage() {
                     : "font-normal text-[#767676] hover:text-[#222222]"
                 }`}
               >
-                Prissänkt({discountedSaved.length})
+                {t.saleShort}({discountedSaved.length})
                 {activeTab === "sale" && (
                   <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-8 lg:w-28 h-[3px] bg-[#222222]" />
                 )}
@@ -389,12 +392,7 @@ export default function WishlistPage() {
                     />
                   </div>
                   <p className="text-[13px] sm:text-[14px] text-[#666666]">
-                    {activeTab === "sale" && savedProducts.length > 0
-                      ? "Inga av dina sparade favoriter är prissänkta just nu."
-                      : "Du har inga sparade artiklar på din Önskelista."}
-                  </p>
-                  <p className="mt-1 hidden lg:block text-[13px] text-[#767676]">
-                    Anpassa din shoppingupplevelse med vår Önskelista
+                    {t.noProductsFound}
                   </p>
 
                   {activeTab === "sale" && savedProducts.length > 0 ? (
@@ -403,55 +401,16 @@ export default function WishlistPage() {
                       onClick={() => setActiveTab("items")}
                       className="mt-5 inline-flex h-[42px] min-w-[200px] items-center justify-center border border-[#222222] bg-white px-6 text-[13px] font-bold uppercase tracking-wider text-[#222222] hover:bg-[#222222] hover:text-white transition-colors cursor-pointer"
                     >
-                      Visa alla sparade
+                      {t.viewAll}
                     </button>
                   ) : (
                     <Link
                       href="/products"
                       className="mt-5 inline-flex h-[42px] min-w-[160px] lg:min-w-[240px] items-center justify-center bg-[#000000] lg:bg-white lg:border lg:border-[#222222] px-7 text-[13px] font-bold uppercase tracking-wider text-white lg:text-[#222222] lg:hover:bg-[#222222] lg:hover:text-white transition-colors"
                     >
-                      Shoppa nu
+                      {t.startShopping}
                     </Link>
                   )}
-                </div>
-
-                {/* SHEIN "Gilla det"-sektion (identisk med desktop & mobil) */}
-                <div className="border-t border-[#e5e5e5] py-8 lg:py-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-                  <div>
-                    <h2 className="text-[18px] lg:text-[20px] font-bold text-[#222222]">
-                      Gilla det
-                    </h2>
-                    <p className="mt-1 text-[13px] text-[#767676]">
-                      Spara allt du gillar på en sida
-                    </p>
-                    <ul className="mt-4 space-y-2 text-[13px] text-[#222222]">
-                      <li className="flex items-center gap-2">
-                        <Heart className="h-3.5 w-3.5 fill-[#222222] text-[#222222] shrink-0" />
-                        <span>Tänk igenom innan du köper</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <Heart className="h-3.5 w-3.5 fill-[#222222] text-[#222222] shrink-0" />
-                        <span>Flytta enkelt favoriter direkt till varukorgen</span>
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="flex items-center gap-3 self-start sm:self-center border border-[#e5e5e5] bg-[#fafafa] px-5 py-4">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white border border-[#e5e5e5]">
-                      <Heart
-                        className="h-5 w-5 fill-[#fa6338] text-[#fa6338]"
-                        strokeWidth={1.8}
-                      />
-                    </span>
-                    <div className="text-[12px]">
-                      <p className="font-bold text-[#222222]">
-                        Klicka på hjärtat
-                      </p>
-                      <p className="text-[#767676]">
-                        Spara produkter nedan eller på produktsidan
-                      </p>
-                    </div>
-                  </div>
                 </div>
               </div>
             ) : (
@@ -462,7 +421,7 @@ export default function WishlistPage() {
                   <div className="flex items-center gap-2.5">
                     <span className="text-[12px] text-[#767676]">
                       {displayedSaved.length}{" "}
-                      {displayedSaved.length === 1 ? "artikel" : "artiklar"}
+                      {displayedSaved.length === 1 ? t.itemSingular : t.itemPlural}
                     </span>
                     <button
                       type="button"
@@ -473,7 +432,7 @@ export default function WishlistPage() {
                           : "bg-[#f5f5f5] text-[#666666] hover:bg-[#ebebeb]"
                       }`}
                     >
-                      I lager
+                      {t.inStock}
                     </button>
                   </div>
 
@@ -492,8 +451,8 @@ export default function WishlistPage() {
                           className="text-[#222222] hover:underline cursor-pointer"
                         >
                           {selectedIds.length === displayedSaved.length
-                            ? "Avmarkera alla"
-                            : "Välj alla"}
+                            ? t.clear
+                            : t.viewAll}
                         </button>
                         <button
                           type="button"
@@ -501,7 +460,7 @@ export default function WishlistPage() {
                           disabled={selectedIds.length === 0}
                           className="font-bold text-[#fa6338] disabled:text-[#aaaaaa] cursor-pointer disabled:cursor-not-allowed"
                         >
-                          Ta bort ({selectedIds.length})
+                          {t.clear} ({selectedIds.length})
                         </button>
                         <button
                           type="button"
@@ -511,7 +470,7 @@ export default function WishlistPage() {
                           }}
                           className="text-[#666666] hover:text-[#000000] cursor-pointer"
                         >
-                          Avbryt
+                          {t.close}
                         </button>
                       </>
                     ) : (
@@ -520,7 +479,7 @@ export default function WishlistPage() {
                         onClick={() => setManageMode(true)}
                         className="font-semibold text-[#222222] hover:underline cursor-pointer"
                       >
-                        Hantera
+                        {t.filter}
                       </button>
                     )}
                   </div>
@@ -602,7 +561,7 @@ export default function WishlistPage() {
                           {/* Slutsåld-remsa */}
                           {outOfStock && (
                             <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1.5 text-center text-[11px] font-bold uppercase tracking-wider text-white">
-                              Slutsåld
+                              {t.soldOut}
                             </span>
                           )}
                         </div>
@@ -623,8 +582,7 @@ export default function WishlistPage() {
                                 {colors.length > 0 &&
                                   `${colors.slice(0, 2).join(", ")}${colors.length > 2 ? ` +${colors.length - 2}` : ""}`}
                                 {colors.length > 0 && sizes.length > 0 && " · "}
-                                {sizes.length > 0 &&
-                                  `Stl ${sizes.slice(0, 3).join("/")}`}
+                                {sizes.length > 0 && sizes.slice(0, 3).join("/")}
                               </p>
                             )}
                           </div>
@@ -639,15 +597,11 @@ export default function WishlistPage() {
                                     : "text-[#222222]"
                                 }`}
                               >
-                                {product.price.toLocaleString("sv-SE")}
-                                <span className="text-[11px] ml-0.5">kr</span>
+                                {formatPrice(product.price)}
                               </span>
                               {hasDiscount && (
                                 <span className="text-[11px] text-[#959595] line-through">
-                                  {product.compare_price!.toLocaleString(
-                                    "sv-SE"
-                                  )}
-                                  kr
+                                  {formatPrice(product.compare_price!)}
                                 </span>
                               )}
                             </div>
@@ -656,21 +610,18 @@ export default function WishlistPage() {
                               type="button"
                               onClick={() => handleMoveToCart(product)}
                               disabled={outOfStock}
-                              aria-label="Lägg i varukorg"
-                              title="Flytta till varukorgen"
-                              className={`flex h-[26px] min-w-[40px] shrink-0 items-center justify-center rounded-full border px-2.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                              aria-label={t.addToCart}
+                              title={t.addToCart}
+                              className={`flex h-[30px] min-w-[48px] shrink-0 items-center justify-center rounded-full border px-2.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                 isAdded
                                   ? "border-[#007d49] bg-[#007d49] text-white"
                                   : "border-[#222222] bg-white text-[#222222] hover:bg-[#222222] hover:text-white"
                               }`}
                             >
                               {isAdded ? (
-                                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                                <Check className="h-4 w-4" strokeWidth={2.5} />
                               ) : (
-                                <ShoppingCart
-                                  className="h-3.5 w-3.5"
-                                  strokeWidth={1.8}
-                                />
+                                <SheinAddToCartIcon className="w-[21px] h-[21px]" />
                               )}
                             </button>
                           </div>
@@ -687,11 +638,12 @@ export default function WishlistPage() {
               <section className="mt-8 border-t border-[#f0f0f0] pt-6 px-3 sm:px-0">
                 <h2 className="mb-5 text-center text-[15px] lg:text-[20px] font-bold text-[#222222] flex items-center justify-center gap-2">
                   <span className="text-[10px] text-[#cccccc] lg:hidden">◆</span>
-                  <span>Du Kanske Också Gillar</span>
+                  <span>{t.youMayAlsoLike}</span>
                   <span className="text-[10px] text-[#cccccc] lg:hidden">◆</span>
                 </h2>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-2.5 gap-y-5 sm:gap-x-3.5 sm:gap-y-6">
+                <div className="-mx-3 sm:mx-0 bg-[#f6f6f6] md:bg-transparent px-1.5 py-2 md:p-0">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-1.5 gap-y-2 sm:gap-x-3.5 sm:gap-y-6">
                   {recommendations.map((product) => {
                     const image = product.images?.[0]?.url ?? null;
                     const discountPct = getDiscountPercent(product);
@@ -701,7 +653,7 @@ export default function WishlistPage() {
                     return (
                       <article
                         key={product.id}
-                        className="group flex flex-col bg-white"
+                        className="group flex flex-col bg-white rounded-[6px] md:rounded-none overflow-hidden md:overflow-visible"
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#f5f5f5]">
                           <Link
@@ -725,61 +677,66 @@ export default function WishlistPage() {
                           </Link>
 
                           {hasDiscount && (
-                            <span className="absolute top-0 left-0 bg-[#fa6338] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                            <span className="hidden md:inline-block absolute top-0 left-0 bg-[#fa6338] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
                               -{discountPct}%
                             </span>
                           )}
 
-                          {/* Hjärta för att spara direkt i önskelistan */}
+                          {/* Hjärta för att spara direkt i önskelistan (desktop) */}
                           <button
                             type="button"
                             onClick={() => toggleFavorite(product.id)}
                             aria-label="Spara i önskelista"
                             title="Spara i önskelista"
-                            className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#222222] shadow-sm hover:bg-white hover:text-[#fa6338] transition-colors cursor-pointer"
+                            className="hidden md:flex absolute top-2 right-2 h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#222222] shadow-sm hover:bg-white hover:text-[#fa6338] transition-colors cursor-pointer"
                           >
-                            <Heart className="h-3.5 w-3.5" strokeWidth={1.8} />
+                            <HeartAddIcon className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
-                        <div className="pt-2 flex flex-1 flex-col justify-between">
-                          <Link
-                            href={`/products/${product.slug}`}
-                            className="line-clamp-1 text-[12px] text-[#222222] hover:underline"
-                          >
-                            {product.name}
-                          </Link>
-
-                          <div className="mt-1.5 flex items-center justify-between gap-2">
-                            <span
-                              className={`text-[14px] font-bold leading-none ${
-                                hasDiscount
-                                  ? "text-[#fa6338]"
-                                  : "text-[#222222]"
-                              }`}
+                        <div className="px-2 pt-1.5 pb-2.5 md:px-0 md:pt-2 md:pb-0 flex flex-1 flex-col justify-between">
+                          <div>
+                            <Link
+                              href={`/products/${product.slug}`}
+                              className="block text-[12.5px] md:text-[12px] leading-[17px] md:leading-normal text-[#222222] hover:underline truncate"
                             >
-                              {product.price.toLocaleString("sv-SE")}
-                              <span className="text-[11px] ml-0.5">kr</span>
-                            </span>
+                              {product.name}
+                            </Link>
+                          </div>
+
+                          <div className="mt-[5px] md:mt-1.5 flex items-center justify-between gap-2">
+                            <div className="flex items-baseline flex-wrap gap-x-1.5 min-w-0">
+                              <span
+                                className={`inline-flex items-baseline font-extrabold md:font-bold leading-none text-[16px] md:text-[14px] ${
+                                  hasDiscount
+                                    ? "text-[#fa6338]"
+                                    : "text-[#000000] md:text-[#222222]"
+                                }`}
+                              >
+                                {formatPrice(product.price)}
+                              </span>
+                              {hasDiscount && product.compare_price && (
+                                <span className="md:hidden text-[11.5px] text-[#999999] line-through leading-none">
+                                  {formatPrice(product.compare_price)}
+                                </span>
+                              )}
+                            </div>
 
                             <button
                               type="button"
                               onClick={() => handleMoveToCart(product)}
                               disabled={product.stock <= 0}
                               aria-label="Lägg i varukorg"
-                              className={`flex h-[25px] min-w-[38px] shrink-0 items-center justify-center rounded-full border px-2 transition-colors cursor-pointer disabled:opacity-40 ${
+                              className={`hidden md:flex h-[30px] min-w-[48px] shrink-0 items-center justify-center rounded-full border px-2 transition-colors cursor-pointer disabled:opacity-40 ${
                                 isAdded
                                   ? "border-[#007d49] bg-[#007d49] text-white"
                                   : "border-[#222222] bg-white text-[#222222] hover:bg-[#222222] hover:text-white"
                               }`}
                             >
                               {isAdded ? (
-                                <Check className="h-3 w-3" strokeWidth={2.5} />
+                                <Check className="h-4 w-4" strokeWidth={2.5} />
                               ) : (
-                                <ShoppingCart
-                                  className="h-3.5 w-3.5"
-                                  strokeWidth={1.8}
-                                />
+                                <SheinAddToCartIcon className="w-[21px] h-[21px]" />
                               )}
                             </button>
                           </div>
@@ -787,6 +744,7 @@ export default function WishlistPage() {
                       </article>
                     );
                   })}
+                  </div>
                 </div>
               </section>
             )}

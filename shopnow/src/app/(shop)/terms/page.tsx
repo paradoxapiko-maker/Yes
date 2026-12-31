@@ -3,8 +3,8 @@ import { FileText, Scale, Shield, Package, CreditCard, RefreshCw, AlertTriangle,
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Användarvillkor | NU75",
-  description: "Läs våra användarvillkor för köp och användning av NU75 e-handelsplattform.",
+  title: "Användarvillkor | Noweste",
+  description: "Läs våra användarvillkor för köp och användning av Noweste e-handelsplattform.",
 };
 
 export default function TermsPage() {
@@ -83,9 +83,9 @@ export default function TermsPage() {
               <div className="flex items-start gap-3 mb-4">
                 <FileText className="h-6 w-6 text-[#e8485a] flex-shrink-0 mt-1" />
                 <div>
-                  <h2 className="text-xl font-bold text-[#222] mb-2">Välkommen till NU75</h2>
+                  <h2 className="text-xl font-bold text-[#222] mb-2">Välkommen till Noweste</h2>
                   <p className="text-sm text-[#666] leading-relaxed">
-                    Dessa användarvillkor ("Villkoren") reglerar din användning av NU75s e-handelsplattform 
+                    Dessa användarvillkor ("Villkoren") reglerar din användning av Nowestes e-handelsplattform 
                     och köp av produkter. Genom att använda vår webbplats och göra en beställning accepterar 
                     du dessa villkor.
                   </p>
@@ -108,15 +108,15 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">1.1 Parter</h3>
                   <p>
-                    Dessa villkor utgör ett avtal mellan dig som kund ("Köparen") och NU75 AB, org.nr 
-                    123456-7890, Drottninggatan 1, 111 51 Stockholm ("Säljaren" eller "NU75").
+                    Dessa villkor utgör ett avtal mellan dig som kund ("Köparen") och Noweste AB, org.nr 
+                    123456-7890, Drottninggatan 1, 111 51 Stockholm ("Säljaren" eller "Noweste").
                   </p>
                 </div>
 
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">1.2 Tillämpning</h3>
                   <p>
-                    Dessa villkor gäller för alla köp som görs via NU75s webbplats (www.NU75.se). 
+                    Dessa villkor gäller för alla köp som görs via Nowestes webbplats (www.noweste.com). 
                     Villkoren kompletteras av svensk lag, särskilt konsumentköplagen (1990:932) och 
                     distansavtalslagen (2005:59).
                   </p>
@@ -125,7 +125,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">1.3 Ändringar av villkor</h3>
                   <p>
-                    NU75 förbehåller sig rätten att när som helst ändra dessa villkor. Ändrade villkor 
+                    Noweste förbehåller sig rätten att när som helst ändra dessa villkor. Ändrade villkor 
                     börjar gälla vid publicering på webbplatsen. För redan genomförda köp gäller de villkor 
                     som var aktuella vid köptillfället.
                   </p>
@@ -149,7 +149,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">2.2 Ålderskrav</h3>
                   <p>
-                    För att handla på NU75 måste du vara minst 18 år gammal eller ha vårdnadshavares 
+                    För att handla på Noweste måste du vara minst 18 år gammal eller ha vårdnadshavares 
                     tillstånd. Genom att göra en beställning intygar du att du uppfyller detta ålderskrav.
                   </p>
                 </div>
@@ -157,7 +157,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">2.3 Rätt att neka tjänsten</h3>
                   <p>
-                    NU75 förbehåller sig rätten att neka eller avsluta en användares tillgång till 
+                    Noweste förbehåller sig rätten att neka eller avsluta en användares tillgång till 
                     tjänsten vid misstanke om missbruk, bedrägeri eller brott mot dessa villkor.
                   </p>
                 </div>
@@ -199,7 +199,7 @@ export default function TermsPage() {
                   <h3 className="font-semibold text-[#222] mb-2">3.4 Avbokning</h3>
                   <p>
                     Du kan avboka din beställning kostnadsfritt fram till dess att den har skickats. 
-                    Kontakta vår kundservice på support@NU75.se för avbokning. Efter att paketet 
+                    Kontakta vår kundservice på support@noweste.com för avbokning. Efter att paketet 
                     skickats gäller ångerrätten enligt punkt 6.
                   </p>
                 </div>
@@ -345,7 +345,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">7.2 Reklamationsprocess</h3>
                   <p>
-                    Vid reklamation ska du kontakta vår kundservice på support@NU75.se med beskrivning 
+                    Vid reklamation ska du kontakta vår kundservice på support@noweste.com med beskrivning 
                     och bilder på felet samt ordernummer. Vi står för alla kostnader vid godkänd reklamation.
                   </p>
                 </div>
@@ -368,7 +368,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">8.1 Force majeure</h3>
                   <p>
-                    NU75 ansvarar inte för förseningar eller utebliven leverans som beror på 
+                    Noweste ansvarar inte för förseningar eller utebliven leverans som beror på 
                     omständigheter utanför vår kontroll, såsom naturkatastrofer, krig, strejk, 
                     myndighetsbeslut eller liknande.
                   </p>
@@ -377,7 +377,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">8.2 Ansvarsbegränsning</h3>
                   <p>
-                    NU75s ansvar är begränsat till direkta skador som uppstått på grund av vårt 
+                    Nowestes ansvar är begränsat till direkta skador som uppstått på grund av vårt 
                     avtalsbrott eller vår vårdslöshet. Vi ansvarar inte för indirekta skador såsom 
                     förlorad vinst eller annan indirekt förlust.
                   </p>
@@ -386,7 +386,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">8.3 Tredjepartslänkar</h3>
                   <p>
-                    Vår webbplats kan innehålla länkar till tredjepartssajter. NU75 ansvarar inte 
+                    Vår webbplats kan innehålla länkar till tredjepartssajter. Noweste ansvarar inte 
                     för innehållet på dessa sajter eller för eventuella skador som uppstår vid användning 
                     av dem.
                   </p>
@@ -401,7 +401,7 @@ export default function TermsPage() {
                 <div>
                   <h3 className="font-semibold text-[#222] mb-2">9.1 Behandling av personuppgifter</h3>
                   <p>
-                    NU75 behandlar dina personuppgifter i enlighet med GDPR och vår integritetspolicy. 
+                    Noweste behandlar dina personuppgifter i enlighet med GDPR och vår integritetspolicy. 
                     De uppgifter du lämnar vid beställning används för att fullfölja avtalet och förbättra 
                     vår service.
                   </p>
@@ -478,14 +478,14 @@ export default function TermsPage() {
               <h2 className="text-xl font-bold text-[#222] mb-4">Kontaktuppgifter</h2>
               <div className="space-y-3 text-sm">
                 <div>
-                  <p className="font-semibold text-[#222]">NU75 AB</p>
+                  <p className="font-semibold text-[#222]">Noweste AB</p>
                   <p className="text-[#666]">Organisationsnummer: 123456-7890</p>
                   <p className="text-[#666]">Drottninggatan 1, 111 51 Stockholm</p>
                 </div>
                 <div className="border-t border-[#e5e5e5] pt-3">
-                  <p className="text-[#666]">E-post: support@NU75.se</p>
+                  <p className="text-[#666]">E-post: support@noweste.com</p>
                   <p className="text-[#666]">Telefon: 010-123 45 67</p>
-                  <p className="text-[#666]">Webbplats: www.NU75.se</p>
+                  <p className="text-[#666]">Webbplats: www.noweste.com</p>
                 </div>
               </div>
             </section>

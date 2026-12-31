@@ -5,16 +5,19 @@ import Link from "next/link";
 import {
   CheckCircle2,
   ChevronRight,
-  HelpCircle,
   Mail,
   MessageSquare,
-  Package,
-  RefreshCw,
   Search,
   Send,
-  Truck,
-  User,
 } from "lucide-react";
+import {
+  ChatQuestionIcon,
+  CustomerServiceIcon,
+  DeliveryReturnIcon,
+  DeliveryTruckIcon,
+  ShoppingCartOrderIcon,
+  UserAccountIcon,
+} from "@/components/ui/CustomIcons";
 
 interface FaqItem {
   q: string;
@@ -32,31 +35,31 @@ const SELF_SERVICE_ITEMS = [
     label: "Spåra beställning",
     description: "Se aktuell order- och leveransstatus",
     href: "/orders",
-    icon: Package,
+    icon: ShoppingCartOrderIcon,
   },
   {
     label: "Retur & reklamation",
     description: "30 dagars öppet köp & reklamation",
     href: "/returns",
-    icon: RefreshCw,
+    icon: DeliveryReturnIcon,
   },
   {
     label: "Fraktinformation",
     description: "Leveranstider & fraktkostnader",
     href: "/shipping",
-    icon: Truck,
+    icon: DeliveryTruckIcon,
   },
   {
     label: "Mitt konto",
     description: "Hantera uppgifter & orderhistorik",
     href: "/konto",
-    icon: User,
+    icon: UserAccountIcon,
   },
   {
     label: "Vanliga frågor",
-    description: "Hela NU75:s kunskapsbank",
+    description: "Hela Nowestes kunskapsbank",
     href: "/faq",
-    icon: HelpCircle,
+    icon: ChatQuestionIcon,
   },
 ];
 
@@ -75,7 +78,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: "Hur gör jag en retur?",
-        a: "Du har 30 dagars öppet köp från mottagen leverans och gratis returfrakt. Anmäl returen via Mina beställningar eller kontakta support@NU75.se med ditt ordernummer.",
+        a: "Du har 30 dagars öppet köp från mottagen leverans och gratis returfrakt. Anmäl returen via Mina beställningar eller kontakta support@noweste.com med ditt ordernummer.",
       },
       {
         q: "Vilka betalningsmetoder kan jag använda?",
@@ -83,7 +86,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: "Hur reklamerar jag en felaktig eller skadad vara?",
-        a: "Du har 3 års reklamationsrätt enligt konsumentköplagen. Mejla support@NU75.se med ordernummer, beskrivning och gärna bilder på felet.",
+        a: "Du har 3 års reklamationsrätt enligt konsumentköplagen. Mejla support@noweste.com med ordernummer, beskrivning och gärna bilder på felet.",
       },
     ],
   },
@@ -97,11 +100,11 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: "Vilka fraktbolag levererar ni med?",
-        a: "NU75 samarbetar med PostNord, DB Schenker, DHL och Early Bird för spårbara leveranser inom Sverige.",
+        a: "Noweste samarbetar med PostNord, DB Schenker, DHL och Early Bird för spårbara leveranser inom Sverige.",
       },
       {
         q: "Kan jag ändra leveransadress efter beställning?",
-        a: "Kontakta support@NU75.se så snart som möjligt med ditt ordernummer. Så länge ordern inte har skickats hjälper vi dig att uppdatera adressen.",
+        a: "Kontakta support@noweste.com så snart som möjligt med ditt ordernummer. Så länge ordern inte har skickats hjälper vi dig att uppdatera adressen.",
       },
     ],
   },
@@ -128,12 +131,12 @@ const FAQ_CATEGORIES: FaqCategory[] = [
     label: "Betalning & order",
     items: [
       {
-        q: "Är det säkert att betala hos NU75?",
+        q: "Är det säkert att betala hos Noweste?",
         a: "Ja. Alla betalningar hanteras krypterat via Stripe Checkout med SSL/TLS-kryptering och vi sparar inte dina kortuppgifter.",
       },
       {
         q: "Jag har inte fått min orderbekräftelse — vad gör jag?",
-        a: "Kontrollera först din skräppostmapp. Om du inte hittar bekräftelsen, kontakta support@NU75.se med den e-postadress du angav vid köpet.",
+        a: "Kontrollera först din skräppostmapp. Om du inte hittar bekräftelsen, kontakta support@noweste.com med den e-postadress du angav vid köpet.",
       },
     ],
   },
@@ -142,12 +145,12 @@ const FAQ_CATEGORIES: FaqCategory[] = [
     label: "Media, karriär & partnerskap",
     items: [
       {
-        q: "Hur kontaktar jag NU75 för press- eller mediafrågor?",
-        a: "Press- och mediaförfrågningar hanteras via press@NU75.se. Mer information finns på vår Press-sida.",
+        q: "Hur kontaktar jag Noweste för press- eller mediafrågor?",
+        a: "Press- och mediaförfrågningar hanteras via press@noweste.com. Mer information finns på vår Press-sida.",
       },
       {
         q: "Hur ansöker jag om samarbete eller jobb?",
-        a: "För samarbeten och partnerprogram, mejla partners@NU75.se. För karriär och spontanansökningar, mejla careers@NU75.se.",
+        a: "För samarbeten och partnerprogram, mejla partners@noweste.com. För karriär och spontanansökningar, mejla careers@noweste.com.",
       },
     ],
   },
@@ -157,22 +160,22 @@ const CONTACT_CHANNELS = [
   {
     title: "Kundservice",
     description: "Beställningar, leveranser, returer och produktfrågor",
-    email: "support@NU75.se",
+    email: "support@noweste.com",
   },
   {
     title: "Press & Media",
     description: "Mediaförfrågningar, pressmaterial och företagsinformation",
-    email: "press@NU75.se",
+    email: "press@noweste.com",
   },
   {
     title: "Partnerprogram",
     description: "Samarbeten för kreatörer, affiliates och företag",
-    email: "partners@NU75.se",
+    email: "partners@noweste.com",
   },
   {
     title: "Karriär",
     description: "Lediga tjänster och spontanansökningar",
-    email: "careers@NU75.se",
+    email: "careers@noweste.com",
   },
 ];
 
@@ -245,16 +248,23 @@ export default function ContactClient() {
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         {/* Page Heading */}
         <header className="bg-white border border-[#e5e5e5] px-6 py-7 sm:px-8">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#666666] mb-1.5">
-            NU75 KUNDSERVICE
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#222222]">
-            Kontakta oss &amp; Kundsupport
-          </h1>
-          <p className="mt-2 text-sm text-[#666666] max-w-[680px]">
-            Hitta snabba svar via vår självbetjäning och vanliga frågor, eller
-            skicka ett meddelande direkt till vår kundservice.
-          </p>
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 shrink-0 bg-[#f6f6f6] flex items-center justify-center text-[#222222]">
+              <CustomerServiceIcon className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#666666] mb-1.5">
+                Noweste KUNDSERVICE
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#222222]">
+                Kontakta oss &amp; Kundsupport
+              </h1>
+              <p className="mt-2 text-sm text-[#666666] max-w-[680px]">
+                Hitta snabba svar via vår självbetjäning och vanliga frågor, eller
+                skicka ett meddelande direkt till vår kundservice.
+              </p>
+            </div>
+          </div>
         </header>
 
         {/* Card 1: Self-Service 5-Column Grid (SHEIN Självbetjäning) */}
@@ -419,10 +429,10 @@ export default function ContactClient() {
                     Vi har tagit emot ditt ärende och återkommer till din
                     e-postadress. Du kan även kontakta oss direkt på{" "}
                     <a
-                      href="mailto:support@NU75.se"
+                      href="mailto:support@noweste.com"
                       className="font-semibold text-[#222222] underline"
                     >
-                      support@NU75.se
+                      support@noweste.com
                     </a>
                     .
                   </p>
@@ -595,15 +605,15 @@ export default function ContactClient() {
             Hittar du inte svar på din fråga?
           </h2>
           <p className="text-sm text-[#666666] max-w-[540px] mx-auto mb-5">
-            Kontakta NU75:s kundservice via e-post så hjälper vi dig med ditt
+            Kontakta Nowestes kundservice via e-post så hjälper vi dig med ditt
             ärende.
           </p>
           <a
-            href="mailto:support@NU75.se"
+            href="mailto:support@noweste.com"
             className="inline-flex items-center justify-center gap-2 bg-[#222222] text-white px-8 py-3 text-xs font-bold uppercase tracking-wider hover:bg-black transition-colors"
           >
             <Mail className="h-4 w-4" />
-            Kontakta kundservice (support@NU75.se)
+            Kontakta kundservice (support@noweste.com)
           </a>
         </section>
       </div>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { db } from "@/lib/db";
+import { validateCouponCode } from "@/lib/coupons";
+import { syncCouponsFromExternalSources } from "@/lib/couponSync";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2026-11-18.endive",
@@ -26,6 +28,7 @@ export async function POST(request: NextRequest) {
       city,
       country,
       shippingMethod = "standard",
+      couponCode,
       items,
     } = body ?? {};
 
@@ -177,10 +180,58 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Validera valfri rabattkupong om kunden angett en kod (påverkar inte betalflödet utan kupong)
+    let appliedCoupon: {
+      code: string;
+      discountPercent: number;
+      deductedSek: number;
+    } | null = null;
+    let stripeDiscounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
+
+    if (typeof couponCode === "string" && couponCode.trim()) {
+      let validation = await validateCouponCode({
+        code: couponCode,
+        subtotalSek: subtotal,
+        email: email.trim(),
+      });
+      if (!validation.valid && validation.errorCode === "NOT_FOUND") {
+        const syncRes = await syncCouponsFromExternalSources().catch(() => null);
+        if (syncRes && (syncRes.totalCreated > 0 || syncRes.totalUpdated > 0)) {
+          validation = await validateCouponCode({
+            code: couponCode,
+            subtotalSek: subtotal,
+            email: email.trim(),
+          });
+        }
+      }
+      if (!validation.valid || !validation.coupon) {
+        return NextResponse.json(
+          { error: validation.error || "Ogiltig rabattkod" },
+          { status: 400 }
+        );
+      }
+
+      if (validation.coupon.deductedSek > 0) {
+        const stripeCoupon = await stripe.coupons.create({
+          amount_off: Math.round(validation.coupon.deductedSek * 100),
+          currency: "sek",
+          duration: "once",
+          name: `${validation.coupon.discountPercent}% rabatt (${validation.coupon.code})`,
+        });
+        stripeDiscounts = [{ coupon: stripeCoupon.id }];
+        appliedCoupon = {
+          code: validation.coupon.code,
+          discountPercent: validation.coupon.discountPercent,
+          deductedSek: validation.coupon.deductedSek,
+        };
+      }
+    }
+
     // Skapa Stripe Checkout Session
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     const session = await stripe.checkout.sessions.create({
       line_items: lineItems,
+      ...(stripeDiscounts ? { discounts: stripeDiscounts } : {}),
       mode: "payment",
       success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/checkout`,
@@ -194,6 +245,13 @@ export async function POST(request: NextRequest) {
         city: (city as string).trim(),
         country: (country as string).trim(),
         shippingMethod,
+        ...(appliedCoupon
+          ? {
+              couponCode: appliedCoupon.code,
+              couponDiscountPercent: String(appliedCoupon.discountPercent),
+              couponDeductionSek: String(appliedCoupon.deductedSek),
+            }
+          : {}),
         items: JSON.stringify(normalizedItems),
       },
     });

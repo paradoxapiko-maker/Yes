@@ -44,7 +44,7 @@ const STEPS = [
     step: "03",
     title: "Kom igång med samarbetet",
     description:
-      "När samarbetet är överenskommet får du den information och det material som behövs för att presentera NU75 för din målgrupp.",
+      "När samarbetet är överenskommet får du den information och det material som behövs för att presentera Noweste för din målgrupp.",
   },
   {
     step: "04",
@@ -68,12 +68,12 @@ const BENEFITS = [
   {
     title: "Trygg e-handel för dina följare",
     description:
-      "Dina besökare handlar tryggt hos NU75 med spårbara leveranser i Sverige, fri standardfrakt över 390 kr och 30 dagars öppet köp.",
+      "Dina besökare handlar tryggt hos Noweste med spårbara leveranser i Sverige, fri standardfrakt över 390 kr och 30 dagars öppet köp.",
   },
   {
     title: "Direkt kontakt med vårt team",
     description:
-      "Personlig dialog kring kampanjer, produktval och idéer direkt via partners@NU75.se.",
+      "Personlig dialog kring kampanjer, produktval och idéer direkt via partners@noweste.com.",
   },
 ];
 
@@ -86,7 +86,7 @@ const PARTNER_TYPES = [
   {
     title: "Affiliate & innehållssajter",
     description:
-      "För bloggar, redaktionella sajter och digitala guider som vill tipsa om produkter från NU75:s sortiment.",
+      "För bloggar, redaktionella sajter och digitala guider som vill tipsa om produkter från Nowestes sortiment.",
   },
   {
     title: "Företag & kommersiella samarbeten",
@@ -105,6 +105,8 @@ export default function AffiliateClient() {
     message: "",
   });
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -112,18 +114,52 @@ export default function AffiliateClient() {
     >
   ) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    if (errorMessage) setErrorMessage(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setFormData({
-      name: "",
-      email: "",
-      channel: "",
-      partnerType: "",
-      message: "",
-    });
+    if (submitting) return;
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setSubmitted(false);
+
+    try {
+      const response = await fetch("/api/affiliate/interest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !data.success) {
+        setErrorMessage(
+          data.error ||
+            "Kunde inte skicka din intresseanmälan. Försök igen om en stund."
+        );
+        return;
+      }
+
+      setSubmitted(true);
+      setFormData({
+        name: "",
+        email: "",
+        channel: "",
+        partnerType: "",
+        message: "",
+      });
+    } catch {
+      setErrorMessage(
+        "Ett nätverksfel uppstod. Försök igen eller mejla support@noweste.com."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -154,11 +190,11 @@ export default function AffiliateClient() {
             SAMARBETEN &amp; PARTNERSKAP
           </p>
           <h1 className="text-2xl sm:text-4xl font-bold uppercase tracking-wide text-[#222222] mb-4">
-            NU75 Partnerprogram
+            Noweste Partnerprogram
           </h1>
           <p className="text-sm sm:text-[15px] text-[#666666] leading-relaxed">
             Driver du en blogg, webbplats, social kanal eller ett företag och
-            vill samarbeta med NU75? Utforska hur vårt partnerprogram fungerar
+            vill samarbeta med Noweste? Utforska hur vårt partnerprogram fungerar
             och skicka din intresseanmälan.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -170,11 +206,11 @@ export default function AffiliateClient() {
               <ArrowRight className="h-4 w-4" />
             </a>
             <a
-              href="mailto:partners@NU75.se"
+              href="mailto:partners@noweste.com"
               className="inline-flex items-center justify-center gap-2 border border-[#222222] bg-white text-[#222222] px-7 py-3 text-xs font-bold uppercase tracking-wider hover:bg-[#fafafa] transition-colors"
             >
               <Mail className="h-4 w-4" />
-              partners@NU75.se
+              partners@noweste.com
             </a>
           </div>
         </header>
@@ -221,7 +257,7 @@ export default function AffiliateClient() {
                     </h2>
                     <p className="text-sm text-[#666666]">
                       Fyra enkla steg från ansökan till ett aktivt samarbete med
-                      NU75.
+                      Noweste.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -307,16 +343,16 @@ export default function AffiliateClient() {
                 <div className="space-y-5">
                   <div>
                     <h2 className="text-lg font-bold uppercase tracking-wide text-[#222222] mb-1">
-                      Gå med i NU75 Partnerprogram
+                      Gå med i Noweste Partnerprogram
                     </h2>
                     <p className="text-sm text-[#666666] leading-relaxed">
                       Skicka din intresseanmälan via formuläret nedan eller
                       kontakta oss direkt på{" "}
                       <a
-                        href="mailto:partners@NU75.se"
+                        href="mailto:partners@noweste.com"
                         className="font-semibold text-[#222222] underline underline-offset-2"
                       >
-                        partners@NU75.se
+                        partners@noweste.com
                       </a>
                       . Berätta kort om din plattform, din målgrupp och vilken
                       typ av samarbete du är intresserad av.
@@ -374,14 +410,23 @@ export default function AffiliateClient() {
                     Vi har tagit emot dina uppgifter och återkommer via e-post.
                     Du kan även nå oss direkt på{" "}
                     <a
-                      href="mailto:partners@NU75.se"
+                      href="mailto:partners@noweste.com"
                       className="font-semibold text-[#222222] underline"
                     >
-                      partners@NU75.se
+                      partners@noweste.com
                     </a>
                     .
                   </p>
                 </div>
+              </div>
+            )}
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="mb-6 border border-[#d53333]/40 bg-white p-4 text-xs sm:text-sm text-[#d53333]"
+              >
+                {errorMessage}
               </div>
             )}
 
@@ -482,7 +527,7 @@ export default function AffiliateClient() {
                   rows={4}
                   value={formData.message}
                   onChange={handleChange}
-                  placeholder="Beskriv kort din målgrupp, dina kanaler och hur du vill samarbeta med NU75..."
+                  placeholder="Beskriv kort din målgrupp, dina kanaler och hur du vill samarbeta med Noweste..."
                   className="w-full p-3.5 border border-[#cccccc] bg-white text-sm text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#222222] resize-y"
                 />
               </div>
@@ -490,9 +535,10 @@ export default function AffiliateClient() {
               <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-2 bg-[#222222] text-white px-8 py-3.5 text-xs font-bold uppercase tracking-wider hover:bg-black transition-colors cursor-pointer"
+                  disabled={submitting}
+                  className="inline-flex items-center justify-center gap-2 bg-[#222222] text-white px-8 py-3.5 text-xs font-bold uppercase tracking-wider hover:bg-black disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  Skicka intresseanmälan
+                  {submitting ? "Skickar..." : "Skicka intresseanmälan"}
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <p className="text-xs text-[#666666]">
@@ -524,11 +570,11 @@ export default function AffiliateClient() {
             </div>
           </div>
           <a
-            href="mailto:partners@NU75.se"
+            href="mailto:partners@noweste.com"
             className="inline-flex items-center justify-center gap-2 bg-[#222222] text-white px-6 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-black transition-colors w-full sm:w-auto"
           >
             <Mail className="h-4 w-4" />
-            partners@NU75.se
+            partners@noweste.com
           </a>
         </section>
       </div>

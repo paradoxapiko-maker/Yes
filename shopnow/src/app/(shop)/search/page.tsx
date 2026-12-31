@@ -1,32 +1,9 @@
-import type { Category, Product } from "@/types";
 import SearchResultsClient from "@/components/search/SearchResultsClient";
+import { getCategoriesServer, getProductsServer } from "@/lib/catalog";
+import { toCompactProductCard } from "@/lib/productProjection";
 import { diversifyProducts } from "@/lib/productVariation";
 
 export const dynamic = "force-dynamic";
-
-async function fetchProducts(): Promise<Product[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/products`, { cache: "no-store" });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
-async function fetchCategories(): Promise<Category[]> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/categories`, {
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
 
 interface SearchPageProps {
   searchParams: Promise<{ q?: string }>;
@@ -34,14 +11,15 @@ interface SearchPageProps {
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const { q } = await searchParams;
+  // Direkt server-läsning utan långsam HTTP-loopback till /api/products
   const [rawProducts, categories] = await Promise.all([
-    fetchProducts(),
-    fetchCategories(),
+    getProductsServer().catch(() => []),
+    getCategoriesServer().catch(() => []),
   ]);
   const allProducts = diversifyProducts(rawProducts, {
     granularity: "broad",
     windowSize: 4,
-  });
+  }).map((p) => toCompactProductCard(p, { includeShortDescription: true }));
 
   return (
     <SearchResultsClient

@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import SheinAuthShell from "@/components/auth/SheinAuthShell";
+import { useLocale } from "@/store/localeStore";
 
 const schema = z
   .object({
@@ -15,6 +16,7 @@ const schema = z
     phone: z.string().optional(),
     password: z.string().min(6, "Lösenordet måste vara minst 6 tecken"),
     confirmPassword: z.string(),
+    marketingConsent: z.boolean().optional(),
   })
   .refine((d) => d.password === d.confirmPassword, {
     message: "Lösenorden stämmer inte överens",
@@ -25,6 +27,7 @@ type FormData = z.infer<typeof schema>;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -38,6 +41,9 @@ export default function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
+    defaultValues: {
+      marketingConsent: true,
+    },
   });
 
   const hasMinLength = passwordValue.length >= 6;
@@ -54,6 +60,7 @@ export default function RegisterPage() {
           name: data.name,
           email: data.email,
           password: data.password,
+          marketingConsent: Boolean(data.marketingConsent),
         }),
       });
       const result = await res.json();
@@ -76,10 +83,10 @@ export default function RegisterPage() {
             <Check className="h-6 w-6" strokeWidth={2.5} />
           </div>
           <h2 className="text-[18px] font-bold text-[#222222]">
-            Konto skapat!
+            {t.accountCreated}
           </h2>
           <p className="mt-1.5 text-[13px] text-[#666666]">
-            Du dirigeras nu vidare till inloggningssidan...
+            {t.redirectingToLogin}
           </p>
         </div>
       </main>
@@ -95,7 +102,7 @@ export default function RegisterPage() {
             htmlFor="reg-name"
             className="mb-1.5 block text-[12px] font-medium text-[#222222]"
           >
-            Fullt namn*
+            {t.fullName}*
           </label>
           <input
             id="reg-name"
@@ -122,7 +129,7 @@ export default function RegisterPage() {
             htmlFor="reg-email"
             className="mb-1.5 block text-[12px] font-medium text-[#222222]"
           >
-            E-postadress*
+            {t.emailAddress}*
           </label>
           <input
             id="reg-email"
@@ -149,8 +156,8 @@ export default function RegisterPage() {
             htmlFor="reg-phone"
             className="mb-1.5 block text-[12px] font-medium text-[#222222]"
           >
-            Telefonnummer{" "}
-            <span className="font-normal text-[#959595]">(valfritt)</span>
+            {t.phoneNumber}{" "}
+            <span className="font-normal text-[#959595]">({t.optional})</span>
           </label>
           <div className="flex h-[46px] w-full rounded-none border border-[#e5e5e5] bg-white transition-colors hover:border-[#000000] focus-within:border-[#000000]">
             <span className="flex shrink-0 items-center border-r border-[#e5e5e5] px-3 text-[13px] text-[#666666] select-none">
@@ -174,7 +181,7 @@ export default function RegisterPage() {
             htmlFor="reg-password"
             className="mb-1.5 block text-[12px] font-medium text-[#222222]"
           >
-            Lösenord*
+            {t.password}*
           </label>
           <div
             className={`flex h-[46px] w-full items-center rounded-none border bg-white transition-colors ${
@@ -219,7 +226,7 @@ export default function RegisterPage() {
             htmlFor="reg-confirm"
             className="mb-1.5 block text-[12px] font-medium text-[#222222]"
           >
-            Bekräfta lösenord*
+            {t.confirmPassword}*
           </label>
           <div
             className={`flex h-[46px] w-full items-center rounded-none border bg-white transition-colors ${
@@ -284,6 +291,21 @@ export default function RegisterPage() {
           </div>
         )}
 
+        {/* Godkännande av marknadsföring via e-post (SHEIN-stil) */}
+        <label className="flex items-start gap-2.5 border border-[#ececec] bg-[#fafafa] px-3 py-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#000000] cursor-pointer"
+            {...register("marketingConsent")}
+          />
+          <span className="text-[11.5px] leading-[1.45] text-[#555555]">
+            Ja, jag godkänner att ta emot välkomstmejl, reklam om nya produkter,
+            aktuella rabatter, kampanjer och personliga påminnelser från{" "}
+            <strong className="font-semibold text-[#222222]">Noweste</strong>{" "}
+            (noreply@noweste.com). Du kan avregistrera dig när som helst.
+          </span>
+        </label>
+
         {error && (
           <div className="border border-[#fa6338]/40 bg-[#fff5f5] px-3 py-2.5">
             <p className="text-[12px] font-medium text-[#fa6338]">{error}</p>
@@ -299,10 +321,10 @@ export default function RegisterPage() {
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Skapar konto...</span>
+              <span>{t.creatingAccount}</span>
             </>
           ) : (
-            <span>Skapa konto</span>
+            <span>{t.createAccount}</span>
           )}
         </button>
       </form>

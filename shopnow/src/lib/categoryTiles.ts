@@ -212,9 +212,12 @@ export function buildHomeCircleTiles(
 
   const tiles: CategoryTile[] = [];
   const usedImageUrls = new Set<string>();
+  const usedProductIds = new Set<string>();
 
-  const getFirstRealImage = (p: Product): string | null =>
-    p.images?.find((i) => isRealProductImage(i.url))?.url?.trim() ?? null;
+  const getAllRealImages = (p: Product): string[] =>
+    (p.images ?? [])
+      .map((i) => i.url?.trim())
+      .filter((u): u is string => isRealProductImage(u));
 
   for (const def of CIRCLE_CATEGORIES) {
     const matching = realProducts.filter((p) =>
@@ -223,7 +226,7 @@ export function buildHomeCircleTiles(
     if (matching.length === 0) continue;
 
     // Föredra tydliga, slumpade och oanvända representativa bilder så cirklarna
-    // varierar vid varje siduppdatering utan dubbletter eller fel produkt
+    // varierar vid varje siduppdatering utan samma produkt i flera cirklar
     const preferred = shuffleArray(
       def.preferThumbnail
         ? matching.filter((p) =>
@@ -233,22 +236,40 @@ export function buildHomeCircleTiles(
     );
     const shuffledMatching = shuffleArray(matching);
 
-    const pickUnused = (pool: Product[]): string | null => {
+    const pickUnusedProduct = (pool: Product[]): { id: string; url: string } | null => {
       for (const p of pool) {
-        const url = getFirstRealImage(p);
-        if (url && !usedImageUrls.has(url)) return url;
+        if (usedProductIds.has(p.id)) continue;
+        for (const url of getAllRealImages(p)) {
+          if (!usedImageUrls.has(url)) return { id: p.id, url };
+        }
       }
       return null;
     };
 
+    const pickUnusedUrl = (pool: Product[]): { id: string; url: string } | null => {
+      for (const p of pool) {
+        for (const url of getAllRealImages(p)) {
+          if (!usedImageUrls.has(url)) return { id: p.id, url };
+        }
+      }
+      return null;
+    };
+
+    const chosen =
+      pickUnusedProduct(preferred) ??
+      pickUnusedProduct(shuffledMatching) ??
+      pickUnusedUrl(preferred) ??
+      pickUnusedUrl(shuffledMatching);
+
+    const fallbackProduct = preferred[0] ?? shuffledMatching[0];
     const chosenImage =
-      pickUnused(preferred) ??
-      pickUnused(shuffledMatching) ??
-      getFirstRealImage(preferred[0] ?? shuffledMatching[0]);
+      chosen?.url ?? (fallbackProduct ? getAllRealImages(fallbackProduct)[0] : null);
+    const chosenId = chosen?.id ?? fallbackProduct?.id;
 
     if (!chosenImage) continue;
 
     usedImageUrls.add(chosenImage);
+    if (chosenId) usedProductIds.add(chosenId);
     tiles.push({
       key: `circle-${def.slug}`,
       name: def.name,

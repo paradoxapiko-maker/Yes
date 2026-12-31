@@ -9,13 +9,16 @@ import {
   Minus,
   Plus,
   ShoppingBag,
-  ShoppingCart,
   Store,
   Trash2,
   Truck,
 } from "lucide-react";
+import { ShoppingBasketFavoriteIcon } from "@/components/ui/CustomIcons";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
 import CartColorFilter from "@/components/cart/CartColorFilter";
+import CouponCodeBox from "@/components/cart/CouponCodeBox";
+import MobileSheinCart from "@/components/cart/MobileSheinCart";
 import type { Product } from "@/types";
 import { useEffect, useState } from "react";
 
@@ -37,11 +40,12 @@ const TEST_PRODUCT_SLUG = "testprodukt-1kr";
 
 /* ── SHEIN 4-stegs centrerad förloppsindikator ────────────────────── */
 function CheckoutSteps() {
-  const steps = ["Varukorg", "Beställ", "Betala", "Klart"];
+  const { t } = useLocale();
+  const steps = [t.cart, t.orders, t.paymentMethod, t.done];
 
   return (
     <nav
-      aria-label="Köpsprocess"
+      aria-label="Checkout"
       className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12px] sm:text-[13px] text-[#999999]"
     >
       {steps.map((step, index) => (
@@ -130,9 +134,11 @@ function QuantitySelector({
 }
 
 export default function CartPage() {
-  const { items, removeItem, updateQuantity, total } = useCartStore();
+  const { items, appliedCoupon, addItem, removeItem, updateQuantity, total } = useCartStore();
+  const { formatPrice, t } = useLocale();
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
   const [cartProductData, setCartProductData] = useState<{
     key: string;
     data: CartProductData;
@@ -152,14 +158,14 @@ export default function CartPage() {
     let cancelled = false;
 
     const fetchProductData = async () => {
-      if (!productIdsKey) return;
-
       try {
-        const res = await fetch("/api/products");
+        const res = await fetch("/api/products?compact=1");
         if (!res.ok) throw new Error("Failed to fetch products");
 
         const products = (await res.json()) as Product[];
-        const cartProductIds = new Set(productIdsKey.split(","));
+        const cartProductIds = new Set(
+          productIdsKey ? productIdsKey.split(",") : []
+        );
         const details: Record<string, ProductDetails> = {};
         const colorCounts: Record<string, number> = {};
         const seenVariantIds = new Set<string>();
@@ -187,16 +193,29 @@ export default function CartPage() {
 
         if (cancelled) return;
 
-        setCartProductData({
-          key: productIdsKey,
-          data: {
-            details,
-            colors: Object.entries(colorCounts).map(([name, count]) => ({
-              name,
-              count,
-            })),
-          },
-        });
+        setRecommendedProducts(
+          products
+            .filter(
+              (p) =>
+                p.slug !== TEST_PRODUCT_SLUG &&
+                p.stock > 0 &&
+                !cartProductIds.has(p.id)
+            )
+            .slice(0, 6)
+        );
+
+        if (productIdsKey) {
+          setCartProductData({
+            key: productIdsKey,
+            data: {
+              details,
+              colors: Object.entries(colorCounts).map(([name, count]) => ({
+                name,
+                count,
+              })),
+            },
+          });
+        }
       } catch (error) {
         if (!cancelled) {
           console.error("Failed to fetch product colors:", error);
@@ -238,39 +257,70 @@ export default function CartPage() {
   /* ── Tom varukorg (SHEIN desktop & mobil-stil) ──────────────────── */
   if (items.length === 0) {
     return (
-      <main className="min-h-[70vh] bg-[#f6f6f6]">
-        <div className="mx-auto max-w-[1200px] px-3 py-5 sm:px-6 lg:py-7">
-          <div className="hidden sm:block mb-6">
-            <CheckoutSteps />
-          </div>
-
-          <div className="rounded-[2px] bg-white px-5 py-14 text-center sm:py-20">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center text-[#222222]">
-              <ShoppingCart className="h-12 w-12" strokeWidth={1.3} />
-            </div>
-            <h1 className="text-[16px] sm:text-[18px] font-extrabold uppercase tracking-wide text-[#222222]">
-              Din varukorg är tom
-            </h1>
-            <p className="mt-2 text-xs sm:text-sm text-[#767676]">
-              Logga in för att se din varukorg eller fortsätt shoppa
-            </p>
-            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-sm mx-auto">
-              <Link
-                href="/products"
-                className="w-full sm:flex-1 h-11 inline-flex items-center justify-center border border-[#222222] bg-white text-xs font-bold uppercase tracking-wider text-[#222222] hover:bg-[#f6f6f6] transition-colors rounded-[2px]"
-              >
-                Fortsätt shoppa
-              </Link>
-              <Link
-                href="/auth/login"
-                className="w-full sm:flex-1 h-11 inline-flex items-center justify-center bg-[#222222] text-xs font-bold uppercase tracking-wider text-white hover:bg-black transition-colors rounded-[2px]"
-              >
-                Logga in / Registrera
-              </Link>
-            </div>
-          </div>
+      <>
+        <div className="md:hidden">
+          <MobileSheinCart
+            items={items}
+            filteredItems={filteredItems}
+            productDetails={productDetails}
+            availableColors={availableColors}
+            activeSelectedColors={activeSelectedColors}
+            recommendedProducts={recommendedProducts}
+            selectedIds={selectedIds}
+            allVisibleSelected={false}
+            someVisibleSelected={false}
+            totalItems={0}
+            subtotal={0}
+            referenceTotal={0}
+            totalSavings={0}
+            shipping={0}
+            orderTotal={0}
+            shippingProgress={0}
+            shippingRemaining={FREE_SHIPPING_THRESHOLD}
+            onToggleSelect={() => {}}
+            onToggleSelectAll={() => {}}
+            onDeleteSelected={() => {}}
+            onColorToggle={handleColorToggle}
+            onClearFilters={handleClearFilters}
+            onRemoveItem={removeItem}
+            onUpdateQuantity={updateQuantity}
+            onAddRecommended={(product) => addItem(product, 1)}
+          />
         </div>
-      </main>
+        <main className="hidden md:block min-h-[70vh] bg-[#f6f6f6]">
+          <div className="mx-auto max-w-[1200px] px-3 py-5 sm:px-6 lg:py-7">
+            <div className="hidden sm:block mb-6">
+              <CheckoutSteps />
+            </div>
+
+            <div className="rounded-[2px] bg-white px-5 py-14 text-center sm:py-20">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center text-[#222222]">
+                <ShoppingBasketFavoriteIcon className="h-12 w-12" />
+              </div>
+              <h1 className="text-[16px] sm:text-[18px] font-extrabold uppercase tracking-wide text-[#222222]">
+                {t.emptyCartTitle}
+              </h1>
+              <p className="mt-2 text-xs sm:text-sm text-[#767676]">
+                {t.emptyCartSub}
+              </p>
+              <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-sm mx-auto">
+                <Link
+                  href="/products"
+                  className="w-full sm:flex-1 h-11 inline-flex items-center justify-center border border-[#222222] bg-white text-xs font-bold uppercase tracking-wider text-[#222222] hover:bg-[#f6f6f6] transition-colors rounded-[2px]"
+                >
+                  {t.continueShopping}
+                </Link>
+                <Link
+                  href="/auth/login"
+                  className="w-full sm:flex-1 h-11 inline-flex items-center justify-center bg-[#222222] text-xs font-bold uppercase tracking-wider text-white hover:bg-black transition-colors rounded-[2px]"
+                >
+                  {t.signInOrRegister}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </main>
+      </>
     );
   }
 
@@ -329,7 +379,14 @@ export default function CartPage() {
     );
   const shipping =
     onlyTestProduct || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : 49;
-  const orderTotal = subtotal + shipping;
+  const couponEligible =
+    Boolean(appliedCoupon) &&
+    (!appliedCoupon!.minOrderSek || subtotal >= appliedCoupon!.minOrderSek);
+  const couponDeduction =
+    couponEligible && appliedCoupon
+      ? Math.min(appliedCoupon.deductedSek || appliedCoupon.maxDeductionSek, subtotal)
+      : 0;
+  const orderTotal = Math.max(0, subtotal - couponDeduction) + shipping;
   const shippingProgress = Math.min(
     100,
     (subtotal / FREE_SHIPPING_THRESHOLD) * 100
@@ -337,7 +394,38 @@ export default function CartPage() {
   const shippingRemaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
 
   return (
-    <main className="min-h-screen bg-[#f6f6f6] pb-24 lg:pb-12">
+    <>
+      <div className="md:hidden">
+        <MobileSheinCart
+          items={items}
+          filteredItems={filteredItems}
+          productDetails={productDetails}
+          availableColors={availableColors}
+          activeSelectedColors={activeSelectedColors}
+          recommendedProducts={recommendedProducts}
+          selectedIds={selectedIds}
+          allVisibleSelected={allVisibleSelected}
+          someVisibleSelected={someVisibleSelected}
+          totalItems={totalItems}
+          subtotal={subtotal}
+          referenceTotal={referenceTotal}
+          totalSavings={totalSavings}
+          shipping={shipping}
+          orderTotal={orderTotal}
+          shippingProgress={shippingProgress}
+          shippingRemaining={shippingRemaining}
+          onToggleSelect={handleToggleSelect}
+          onToggleSelectAll={handleToggleSelectAll}
+          onDeleteSelected={handleDeleteSelected}
+          onColorToggle={handleColorToggle}
+          onClearFilters={handleClearFilters}
+          onRemoveItem={removeItem}
+          onUpdateQuantity={updateQuantity}
+          onAddRecommended={(product) => addItem(product, 1)}
+        />
+      </div>
+
+      <main className="hidden md:block min-h-screen bg-[#f6f6f6] pb-24 lg:pb-12">
       <div className="mx-auto max-w-[1200px] px-2.5 py-4 sm:px-6 lg:px-8 lg:py-6">
         {/* Centrerad SHEIN-stegindikator */}
         <div className="mb-4 sm:mb-6">
@@ -360,20 +448,20 @@ export default function CartPage() {
                   ariaLabel="Välj alla artiklar"
                 />
                 <h1 className="text-[14px] sm:text-[15px] font-extrabold uppercase tracking-tight text-[#222222]">
-                  Alla artiklar ({totalItems})
+                  {t.cart} ({totalItems})
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#0096ad] px-2.5 py-0.5 text-[11px] font-semibold text-[#0096ad]">
                   <Check className="h-3 w-3" strokeWidth={2.5} />
                   {shipping === 0
-                    ? "Fri frakt upplåst"
-                    : "Fri frakt över 390 kr"}
+                    ? t.freeShippingIncluded
+                    : `${t.shipping}: ${formatPrice(FREE_SHIPPING_THRESHOLD)}`}
                 </span>
               </div>
 
               <div className="flex items-center gap-3">
                 {activeSelectedColors.length > 0 && (
                   <span className="text-xs text-[#767676]">
-                    {filteredItems.length} av {items.length}
+                    {filteredItems.length} / {items.length}
                   </span>
                 )}
                 {selectedItemCount > 0 ? (
@@ -383,7 +471,7 @@ export default function CartPage() {
                     className="inline-flex items-center gap-1 text-xs font-bold text-[#fa6338] hover:underline cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Ta bort ({selectedItemCount})
+                    {t.clear} ({selectedItemCount})
                   </button>
                 ) : (
                   <button
@@ -391,7 +479,7 @@ export default function CartPage() {
                     onClick={handleToggleSelectAll}
                     className="text-xs font-medium text-[#222222] hover:underline cursor-pointer"
                   >
-                    {allVisibleSelected ? "Avmarkera" : "Välj alla"}
+                    {allVisibleSelected ? t.clear : t.viewAll}
                   </button>
                 )}
               </div>
@@ -414,7 +502,7 @@ export default function CartPage() {
                     checked={allVisibleSelected}
                     indeterminate={someVisibleSelected && !allVisibleSelected}
                     onChange={handleToggleSelectAll}
-                    ariaLabel="Välj alla NU75-artiklar"
+                    ariaLabel="Välj alla Noweste-artiklar"
                   />
                   <Store
                     className="h-4 w-4 text-[#222222]"
@@ -422,11 +510,11 @@ export default function CartPage() {
                     aria-hidden="true"
                   />
                   <span className="text-[14px] font-bold tracking-wide text-[#222222]">
-                    NU75
+                    Noweste
                   </span>
                 </div>
                 <span className="text-[11px] text-[#767676]">
-                  {items.length} produkt{items.length !== 1 ? "er" : ""}
+                  {items.length} {items.length === 1 ? t.itemSingular : t.itemPlural}
                 </span>
               </div>
 
@@ -438,12 +526,8 @@ export default function CartPage() {
                       className="h-3.5 w-3.5 text-[#0096ad] shrink-0"
                       strokeWidth={2.6}
                     />
-                    <span>
-                      Kvalificerad för{" "}
-                      <strong className="font-bold text-[#0096ad]">
-                        FRI FRAKT
-                      </strong>{" "}
-                      på hela din beställning!
+                    <span className="font-semibold text-[#0096ad]">
+                      {t.freeShippingQualified}
                     </span>
                   </div>
                 ) : (
@@ -452,19 +536,15 @@ export default function CartPage() {
                       <span className="flex items-center gap-1.5">
                         <Truck className="h-3.5 w-3.5 text-[#0096ad] shrink-0" />
                         <span>
-                          Handla för{" "}
-                          <strong className="font-bold text-[#fa6338]">
-                            {shippingRemaining.toLocaleString("sv-SE")} kr
-                          </strong>{" "}
-                          till för{" "}
-                          <strong className="font-bold">FRI FRAKT</strong>
+                          +<strong className="font-bold text-[#fa6338]">{formatPrice(shippingRemaining)}</strong> →{" "}
+                          <strong className="font-bold">{t.free} {t.shipping}</strong>
                         </span>
                       </span>
                       <Link
                         href="/products"
                         className="shrink-0 text-[11px] font-bold text-[#222222] underline hover:text-[#fa6338]"
                       >
-                        Lägg till →
+                        {t.explore} →
                       </Link>
                     </div>
                     <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/80">
@@ -481,14 +561,14 @@ export default function CartPage() {
               {filteredItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
                   <p className="text-sm text-[#666666]">
-                    Inga produkter matchar de valda färgerna.
+                    {t.noMatchingFilters}
                   </p>
                   <button
                     type="button"
                     onClick={handleClearFilters}
                     className="mt-3 text-xs font-bold text-[#222222] underline hover:text-[#fa6338] cursor-pointer"
                   >
-                    Rensa filter
+                    {t.clearFilters}
                   </button>
                 </div>
               ) : (
@@ -609,23 +689,18 @@ export default function CartPage() {
                         <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5">
                             <span
-                              className={`inline-flex items-baseline font-bold leading-none ${
+                              className={`inline-flex items-baseline font-bold leading-none text-[16px] sm:text-[18px] tracking-tight ${
                                 hasDiscount
                                   ? "text-[#fa6338]"
                                   : "text-[#222222]"
                               }`}
                             >
-                              <span className="text-[16px] sm:text-[18px] tracking-tight">
-                                {item.price.toLocaleString("sv-SE")}
-                              </span>
-                              <span className="text-[11px] sm:text-[12px] ml-[1px]">
-                                kr
-                              </span>
+                              {formatPrice(item.price)}
                             </span>
 
                             {hasDiscount && (
                               <span className="text-[11px] sm:text-[12px] text-[#959595] line-through leading-none">
-                                {detail!.comparePrice!.toLocaleString("sv-SE")}kr
+                                {formatPrice(detail!.comparePrice!)}
                               </span>
                             )}
 
@@ -637,7 +712,7 @@ export default function CartPage() {
 
                             {item.quantity > 1 && (
                               <span className="w-full sm:w-auto text-[11px] text-[#767676]">
-                                ({(item.price * item.quantity).toLocaleString("sv-SE")} kr)
+                                ({formatPrice(item.price * item.quantity)})
                               </span>
                             )}
                           </div>
@@ -679,7 +754,7 @@ export default function CartPage() {
             {/* Ordersammanfattning */}
             <div className="rounded-[2px] bg-white p-4 sm:p-5">
               <h2 className="text-[17px] sm:text-[18px] font-bold text-[#222222]">
-                Ordersammanfattning
+                {t.orderDetails}
               </h2>
 
               {/* Miniatyrbilder av artiklar i varukorgen (SHEIN-stil) */}
@@ -719,39 +794,55 @@ export default function CartPage() {
                 })}
               </div>
 
+              {/* Rabattkupong */}
+              <div className="mt-3">
+                <CouponCodeBox subtotal={subtotal} />
+              </div>
+
               {/* Prisuppdelning */}
               <div className="mt-3.5 space-y-2 text-[13px]">
                 {totalSavings > 0 && (
                   <>
                     <div className="flex items-center justify-between text-[#555555]">
-                      <span>Ordinarie pris:</span>
+                      <span>{t.regularPrice}:</span>
                       <span className="font-medium text-[#222222]">
-                        {referenceTotal.toLocaleString("sv-SE")} kr
+                        {formatPrice(referenceTotal)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[#555555]">
-                      <span>Rabatt:</span>
+                      <span>{t.discount}:</span>
                       <span className="font-bold text-[#fa6338]">
-                        -{totalSavings.toLocaleString("sv-SE")} kr
+                        -{formatPrice(totalSavings)}
                       </span>
                     </div>
                   </>
                 )}
 
+                {appliedCoupon && couponDeduction > 0 && (
+                  <div className="flex items-center justify-between text-[#007d49]">
+                    <span>
+                      Kupong ({appliedCoupon.discountPercent} % · {appliedCoupon.code}):
+                    </span>
+                    <span className="font-bold text-[#fa6338]">
+                      -{formatPrice(couponDeduction)}
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-[#555555]">
-                  <span>Delsumma ({totalItems} st):</span>
+                  <span>{t.subtotal} ({totalItems}):</span>
                   <span className="font-semibold text-[#222222]">
-                    {subtotal.toLocaleString("sv-SE")} kr
+                    {formatPrice(subtotal)}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between text-[#555555]">
-                  <span>Frakt:</span>
+                  <span>{t.shipping}:</span>
                   <span className="font-semibold text-[#222222]">
                     {shipping === 0 ? (
-                      <span className="text-[#0096ad]">Gratis</span>
+                      <span className="text-[#0096ad]">{t.free}</span>
                     ) : (
-                      `${shipping} kr`
+                      formatPrice(shipping)
                     )}
                   </span>
                 </div>
@@ -761,24 +852,21 @@ export default function CartPage() {
               <div className="mt-4 border-t border-[#f0f0f0] pt-3.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[14px] font-bold text-[#222222]">
-                    Totalt
+                    {t.total}
                   </span>
                   <div className="flex items-baseline gap-1.5">
                     {totalSavings > 0 && (
                       <span className="text-xs text-[#959595] line-through">
-                        {(referenceTotal + shipping).toLocaleString("sv-SE")}kr
+                        {formatPrice(referenceTotal + shipping)}
                       </span>
                     )}
-                    <span className="inline-flex items-baseline font-extrabold text-[#fa6338] leading-none">
-                      <span className="text-[22px] sm:text-[24px] tracking-tight">
-                        {orderTotal.toLocaleString("sv-SE")}
-                      </span>
-                      <span className="text-[13px] ml-[1px]">kr</span>
+                    <span className="inline-flex items-baseline font-extrabold text-[#fa6338] leading-none text-[22px] sm:text-[24px] tracking-tight">
+                      {formatPrice(orderTotal)}
                     </span>
                   </div>
                 </div>
                 <p className="mt-1 text-right text-[11px] text-[#767676]">
-                  (Inkl. moms)
+                  ({t.inclVat})
                 </p>
               </div>
 
@@ -787,33 +875,29 @@ export default function CartPage() {
                 {shipping === 0 && (
                   <span className="absolute -top-3 right-2 z-10 inline-flex items-center gap-1 rounded-[2px] bg-[#0096ad] px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
                     <Truck className="h-3 w-3" />
-                    Fri frakt
+                    {t.free} {t.shipping}
                   </span>
                 )}
                 <Link
                   href="/checkout"
                   className="flex h-[48px] w-full items-center justify-center rounded-[2px] bg-[#222222] text-[15px] font-bold tracking-wide text-white transition-colors hover:bg-black"
                 >
-                  Gå till kassan ({totalItems})
+                  {t.proceedToCheckout} ({totalItems})
                 </Link>
               </div>
 
-              <p className="mt-2.5 text-center text-[11px] text-[#767676]">
-                Kupongkod och betalning väljs i nästa steg.
-              </p>
-
               <Link
                 href="/products"
-                className="mt-3 block text-center text-xs font-semibold text-[#222222] underline underline-offset-2 hover:text-[#fa6338] transition-colors"
+                className="mt-4 block text-center text-xs font-semibold text-[#222222] underline underline-offset-2 hover:text-[#fa6338] transition-colors"
               >
-                ← Fortsätt shoppa
+                ← {t.continueShopping}
               </Link>
             </div>
 
             {/* Vi accepterar (SHEIN-betalningskort) */}
             <div className="rounded-[2px] bg-white p-4 sm:p-5">
               <h3 className="text-[14px] font-bold text-[#222222] mb-3">
-                Vi accepterar
+                {t.weAccept}
               </h3>
               <div className="flex flex-wrap items-center gap-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -836,7 +920,7 @@ export default function CartPage() {
               </div>
               <div className="mt-3.5 flex items-center gap-1.5 border-t border-[#f0f0f0] pt-3 text-[11px] text-[#666666]">
                 <Lock className="h-3.5 w-3.5 text-[#0096ad] shrink-0" />
-                <span>Säker betalning med SSL-kryptering</span>
+                <span>{t.dataProtected}</span>
               </div>
             </div>
           </aside>
@@ -850,16 +934,13 @@ export default function CartPage() {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[11px] text-[#666666]">Totalt:</span>
-              <span className="inline-flex items-baseline font-extrabold text-[#fa6338] leading-none">
-                <span className="text-[18px] tracking-tight">
-                  {orderTotal.toLocaleString("sv-SE")}
-                </span>
-                <span className="text-[11px] ml-[1px]">kr</span>
+              <span className="text-[11px] text-[#666666]">{t.total}:</span>
+              <span className="inline-flex items-baseline font-extrabold text-[#fa6338] leading-none text-[18px] tracking-tight">
+                {formatPrice(orderTotal)}
               </span>
             </div>
             <p className="text-[10px] text-[#767676] leading-tight mt-0.5">
-              {shipping === 0 ? "Fri frakt ingår" : `+${shipping} kr frakt`}
+              {shipping === 0 ? t.freeShippingIncluded : `+${formatPrice(shipping)} ${t.shipping}`}
             </p>
           </div>
 
@@ -867,10 +948,11 @@ export default function CartPage() {
             href="/checkout"
             className="shrink-0 h-[40px] px-5 inline-flex items-center justify-center rounded-[2px] bg-[#222222] text-[13px] font-bold text-white active:bg-black"
           >
-            Gå till kassan ({totalItems})
+            {t.proceedToCheckout} ({totalItems})
           </Link>
         </div>
       </div>
     </main>
+    </>
   );
 }

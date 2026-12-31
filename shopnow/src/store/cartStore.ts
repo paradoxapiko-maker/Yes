@@ -14,11 +14,26 @@ export interface CartProduct {
   size?: string | null;
 }
 
+export interface AppliedCoupon {
+  code: string;
+  discountPercent: 15 | 20 | 30 | 40;
+  maxDeductionSek: number;
+  deductedSek: number;
+  expiresAt?: string;
+  campaignLabel?: string;
+  categoryLabel?: string | null;
+  minOrderSek?: number;
+  offerUrl?: string | null;
+}
+
 interface CartStore {
   items: CartProduct[];
+  appliedCoupon: AppliedCoupon | null;
   addItem: (product: Product, quantity?: number, selectedColor?: string | null, selectedSize?: string | null) => void;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
+  setAppliedCoupon: (coupon: AppliedCoupon | null) => void;
+  clearAppliedCoupon: () => void;
   clearCart: () => void;
   total: () => number;
   itemCount: () => number;
@@ -28,6 +43,7 @@ export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
       items: [],
+      appliedCoupon: null,
 
       addItem: (product: Product, quantity = 1, selectedColor?: string | null, selectedSize?: string | null) => {
         console.log("[CartStore] addItem called:", { 
@@ -138,7 +154,12 @@ export const useCartStore = create<CartStore>()(
         }));
       },
 
-      clearCart: () => set({ items: [] }),
+      setAppliedCoupon: (coupon: AppliedCoupon | null) =>
+        set({ appliedCoupon: coupon }),
+
+      clearAppliedCoupon: () => set({ appliedCoupon: null }),
+
+      clearCart: () => set({ items: [], appliedCoupon: null }),
 
       total: () => {
         return get().items.reduce(

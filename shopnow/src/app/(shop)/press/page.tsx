@@ -13,28 +13,28 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Press",
   description:
-    "Pressrum för NU75. Företagspresentation, varumärkesinformation, pressmaterial och kontaktuppgifter för media.",
+    "Pressrum för Noweste. Företagspresentation, varumärkesinformation, pressmaterial och kontaktuppgifter för media.",
 };
 
 const COMPANY_OVERVIEW = [
-  { label: "Varumärke", value: "NU75" },
+  { label: "Varumärke", value: "Noweste" },
   { label: "Verksamhet", value: "E-handel online" },
   { label: "Marknad & leverans", value: "Sverige" },
-  { label: "Webbplats", value: "NU75.se" },
-  { label: "Mediakontakt", value: "press@NU75.se" },
-  { label: "Kundservice", value: "support@NU75.se" },
+  { label: "Webbplats", value: "noweste.com" },
+  { label: "Mediakontakt", value: "press@noweste.com" },
+  { label: "Kundservice", value: "support@noweste.com" },
 ];
 
 const MEDIA_TOPICS = [
   {
     title: "Företagspresentation & bakgrund",
     description:
-      "Information om NU75 som svensk nätbutik, vårt sortiment och vårt fokus på enkel och trygg e-handel.",
+      "Information om Noweste som svensk nätbutik, vårt sortiment och vårt fokus på enkel och trygg e-handel.",
   },
   {
     title: "Pressmaterial & logotyp",
     description:
-      "Tillgång till NU75:s officiella logotyp samt högupplöst bildmaterial för redaktionell användning.",
+      "Tillgång till Nowestes officiella logotyp samt högupplöst bildmaterial för redaktionell användning.",
   },
   {
     title: "Intervju- & uttalandeförfrågningar",
@@ -45,20 +45,20 @@ const MEDIA_TOPICS = [
 
 const PRESS_FAQ = [
   {
-    q: "Hur kontaktar jag NU75 för press- eller mediafrågor?",
-    a: "Skicka din förfrågan till press@NU75.se och ange gärna redaktion, ämne samt eventuell deadline så återkommer vi så snart som möjligt.",
+    q: "Hur kontaktar jag Noweste för press- eller mediafrågor?",
+    a: "Skicka din förfrågan till press@noweste.com och ange gärna redaktion, ämne samt eventuell deadline så återkommer vi så snart som möjligt.",
   },
   {
-    q: "Får vi använda NU75:s logotyp i redaktionella artiklar?",
-    a: "Ja, NU75:s logotyp får användas i redaktionella sammanhang som rör NU75, under förutsättning att logotypen inte förändras eller förvrängs.",
+    q: "Får vi använda Nowestes logotyp i redaktionella artiklar?",
+    a: "Ja, Nowestes logotyp får användas i redaktionella sammanhang som rör Noweste, under förutsättning att logotypen inte förändras eller förvrängs.",
   },
   {
     q: "Vart vänder jag mig för samarbeten och influencers?",
-    a: "För kommersiella samarbeten, affiliate- eller kreatörspartnerskap hänvisar vi till vår sida för Partnerprogram eller direkt till partners@NU75.se.",
+    a: "För kommersiella samarbeten, affiliate- eller kreatörspartnerskap hänvisar vi till vår sida för Partnerprogram eller direkt till partners@noweste.com.",
   },
   {
     q: "Jag har en fråga om en beställning — kan pressavdelningen hjälpa till?",
-    a: "Pressadressen hanterar enbart media- och pressärenden. För kundärenden, beställningar, leveranser eller returer hänvisar vi till support@NU75.se eller vår kontaktsida.",
+    a: "Pressadressen hanterar enbart media- och pressärenden. För kundärenden, beställningar, leveranser eller returer hänvisar vi till support@noweste.com eller vår kontaktsida.",
   },
 ];
 
@@ -89,7 +89,7 @@ export default function PressPage() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="max-w-[680px]">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#666666] mb-3">
-                NU75 PRESSRUM
+                Noweste PRESSRUM
               </p>
               <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#222222] mb-4">
                 Press &amp; Media
@@ -101,7 +101,7 @@ export default function PressPage() {
             </div>
             <div className="shrink-0">
               <a
-                href="mailto:press@NU75.se?subject=Mediaf%C3%B6rfr%C3%A5gan%20NU75"
+                href="mailto:press@noweste.com?subject=Mediaf%C3%B6rfr%C3%A5gan%20Noweste"
                 className="inline-flex items-center justify-center gap-2 bg-[#222222] text-white px-7 py-3.5 text-xs font-bold uppercase tracking-wider hover:bg-black transition-colors w-full sm:w-auto"
               >
                 <Mail className="h-4 w-4" />
@@ -120,15 +120,15 @@ export default function PressPage() {
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#666666]">
               FÖRETAGSPRESENTATION
             </p>
-            <h2 className="text-2xl font-bold text-[#222222]">Om NU75</h2>
+            <h2 className="text-2xl font-bold text-[#222222]">Om Noweste</h2>
             <p className="text-sm sm:text-[15px] text-[#555555] leading-relaxed">
-              NU75 är en svensk e-handelsbutik som erbjuder ett brett sortiment
+              Noweste är en svensk e-handelsbutik som erbjuder ett brett sortiment
               av produkter online med fokus på tillgänglighet, tydliga villkor
               och en smidig köpupplevelse på både mobil och dator.
             </p>
             <p className="text-sm sm:text-[15px] text-[#555555] leading-relaxed">
               Genom samarbeten med etablerade betalnings- och leveranslösningar
-              erbjuder NU75 trygga betalningar via Stripe (Visa, Mastercard,
+              erbjuder Noweste trygga betalningar via Stripe (Visa, Mastercard,
               Swish, Klarna och Apple Pay), spårbara leveranser inom Sverige
               samt 30 dagars öppet köp.
             </p>
@@ -137,7 +137,7 @@ export default function PressPage() {
                 href="/about"
                 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#222222] underline underline-offset-4 hover:opacity-70 transition-opacity"
               >
-                Läs mer om NU75
+                Läs mer om Noweste
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -209,7 +209,7 @@ export default function PressPage() {
                 Logotyp och pressbilder
               </h2>
               <p className="text-sm text-[#666666] leading-relaxed max-w-[640px]">
-                Ladda ner NU75:s officiella logotyp för redaktionell
+                Ladda ner Nowestes officiella logotyp för redaktionell
                 publicering. Behöver du ytterligare bildmaterial eller
                 bakgrundsinformation är du välkommen att kontakta oss via
                 e-post.
@@ -217,15 +217,15 @@ export default function PressPage() {
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <a
-                href="/nu75-logo.png"
-                download="NU75-logo.png"
+                href="/noweste-logo.svg"
+                download="Noweste-logo.svg"
                 className="inline-flex items-center justify-center gap-2 border border-[#222222] bg-white px-5 py-3 text-xs font-bold uppercase tracking-wider text-[#222222] hover:bg-[#222222] hover:text-white transition-colors"
               >
                 <Download className="h-4 w-4" />
                 Ladda ner logotyp
               </a>
               <a
-                href="mailto:press@NU75.se?subject=Beg%C3%A4ran%20om%20pressmaterial"
+                href="mailto:press@noweste.com?subject=Beg%C3%A4ran%20om%20pressmaterial"
                 className="inline-flex items-center justify-center gap-2 bg-[#222222] px-5 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-black transition-colors"
               >
                 Begär pressmaterial
@@ -270,7 +270,7 @@ export default function PressPage() {
                 PRESSKONTAKT
               </p>
               <h2 className="text-xl sm:text-2xl font-bold mb-2">
-                Kontakta NU75:s presskontakt
+                Kontakta Nowestes presskontakt
               </h2>
               <p className="text-sm text-white/80 leading-relaxed max-w-[600px]">
                 För intervjuförfrågningar, faktakoll, bildmaterial eller övriga
@@ -290,11 +290,11 @@ export default function PressPage() {
 
             <div className="flex flex-col gap-2.5 sm:min-w-[230px]">
               <a
-                href="mailto:press@NU75.se"
+                href="mailto:press@noweste.com"
                 className="inline-flex items-center justify-center gap-2 bg-white text-[#222222] px-6 py-3 text-xs font-bold uppercase tracking-wider hover:bg-[#f0f0f0] transition-colors"
               >
                 <Mail className="h-4 w-4" />
-                press@NU75.se
+                press@noweste.com
               </a>
               <Link
                 href="/contact"

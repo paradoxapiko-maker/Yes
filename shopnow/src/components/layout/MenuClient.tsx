@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { groupCategoriesByPattern } from "@/lib/categoryHierarchy";
+import { matchesCircleCategoryProduct } from "@/lib/circleCategories";
 import {
   pickProductImageForTile,
   SHEIN_CIRCLE_COUNTER_ROTATE,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/categoryTiles";
 import LoadMoreButton, { PRODUCT_PAGE_SIZE } from "@/components/product/LoadMoreButton";
 import type { Category, Product } from "@/types";
+import { useLocale } from "@/store/localeStore";
 
 interface MenuClientProps {
   categories: Category[];
@@ -38,6 +40,7 @@ type SortFilter = "all" | "new" | "sale" | "price-asc" | "price-desc";
 
 export default function MenuClient({ categories, products }: MenuClientProps) {
   const router = useRouter();
+  const { t, formatPrice, translateCategory } = useLocale();
   const [activeTab, setActiveTab] = useState<string>("featured");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortFilter, setSortFilter] = useState<SortFilter>("all");
@@ -90,26 +93,33 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
 
   const newProducts = useMemo(() => products.slice(0, 16), [products]);
 
-  const saleProducts = useMemo(
-    () =>
-      products
-        .filter((p) => p.compare_price !== null && p.compare_price > p.price)
-        .slice(0, 16),
-    [products]
-  );
+  const saleProducts = useMemo(() => {
+    const discounted = products.filter(
+      (p) => p.compare_price !== null && p.compare_price > p.price
+    );
+    if (discounted.length > 0) return discounted.slice(0, 16);
+    const affordable = products.filter((p) => p.price > 0);
+    affordable.sort((a, b) => a.price - b.price);
+    return affordable.slice(0, 16);
+  }, [products]);
 
   const categoryProducts = useMemo(() => {
     if (!currentCategory) return [];
     let list = products.filter(
       (p) =>
         p.category_id === currentCategory.id ||
-        p.category?.slug === currentCategory.slug
+        p.category?.slug === currentCategory.slug ||
+        matchesCircleCategoryProduct(currentCategory.slug, p)
     );
 
     if (sortFilter === "sale") {
-      list = list.filter(
+      const discounted = list.filter(
         (p) => p.compare_price !== null && p.compare_price > p.price
       );
+      list =
+        discounted.length > 0
+          ? discounted
+          : [...list].filter((p) => p.price > 0).sort((a, b) => a.price - b.price);
     } else if (sortFilter === "price-asc") {
       list = [...list].sort((a, b) => a.price - b.price);
     } else if (sortFilter === "price-desc") {
@@ -117,14 +127,6 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
     }
     return list;
   }, [products, currentCategory, sortFilter]);
-
-  const formatPrice = (price: number) =>
-    new Intl.NumberFormat("sv-SE", {
-      style: "currency",
-      currency: "SEK",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(price);
 
   return (
     <div className="bg-white h-[calc(100vh-112px)] min-h-[520px] flex flex-col">
@@ -137,14 +139,14 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Sök kläder, accessoarer, kategorier..."
+              placeholder={t.searchPlaceholder}
               className="w-full bg-[#f5f5f5] text-xs sm:text-sm text-[#111] placeholder-[#999] pl-10 pr-24 py-2 rounded-full border border-transparent focus:border-[#111] focus:bg-white focus:outline-none transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                aria-label="Rensa sökning"
+                aria-label={t.clear}
                 className="absolute right-16 p-1 text-[#999] hover:text-[#111]"
               >
                 <X className="w-3.5 h-3.5" />
@@ -154,7 +156,7 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
               type="submit"
               className="absolute right-1 bg-[#111] text-white text-xs font-semibold px-4 py-1.5 rounded-full hover:bg-[#333] transition-colors"
             >
-              Sök
+              {t.view}
             </button>
           </div>
         </form>
@@ -164,25 +166,25 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
       <div className="flex-1 max-w-[1400px] w-full mx-auto flex overflow-hidden border-x border-[#f0f0f0]">
         {/* Left Sidebar - Independent Scrollable Category Tabs */}
         <aside
-          aria-label="Kategorimeny"
+          aria-label={t.categories}
           className="w-[96px] sm:w-[150px] md:w-[200px] shrink-0 bg-[#f6f6f6] border-r border-[#ececec] overflow-y-auto"
         >
           <SidebarTab
             active={activeTab === "featured"}
             onClick={() => handleTabChange("featured")}
-            label="Utvalt"
+            label={t.topPick}
             icon={<Sparkles className="w-3.5 h-3.5 shrink-0 text-[#111]" />}
           />
           <SidebarTab
             active={activeTab === "new"}
             onClick={() => handleTabChange("new")}
-            label="Nyheter"
+            label={t.newIn}
             icon={<Clock className="w-3.5 h-3.5 shrink-0 text-[#111]" />}
           />
           <SidebarTab
             active={activeTab === "sale"}
             onClick={() => handleTabChange("sale")}
-            label="Rea"
+            label={t.saleShort}
             accent
             icon={<Flame className="w-3.5 h-3.5 shrink-0 text-[#e8485a]" />}
           />
@@ -194,7 +196,7 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
               key={category.id}
               active={activeTab === category.id}
               onClick={() => handleCategorySelect(category.id)}
-              label={category.name}
+              label={translateCategory(category.name)}
             />
           ))}
         </aside>
@@ -204,6 +206,7 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
           {activeTab === "featured" ? (
             <FeaturedView
               categories={categories}
+              allProducts={products}
               featuredProducts={featuredProducts}
               saleProducts={saleProducts}
               formatPrice={formatPrice}
@@ -232,11 +235,13 @@ export default function MenuClient({ categories, products }: MenuClientProps) {
 
 function FeaturedView({
   categories,
+  allProducts,
   featuredProducts,
   saleProducts,
   formatPrice,
 }: {
   categories: Category[];
+  allProducts: Product[];
   featuredProducts: Product[];
   saleProducts: Product[];
   formatPrice: (price: number) => string;
@@ -353,7 +358,7 @@ function FeaturedView({
               key={cat.id}
               category={cat}
               imageUrl={pickProductImageForTile(
-                featuredProducts,
+                allProducts,
                 [cat.name, cat.slug],
                 idx,
                 cat.image
@@ -617,6 +622,7 @@ function CategoryCircleCard({
   imageUrl?: string | null;
   isSubcategory?: boolean;
 }) {
+  const { translateCategory } = useLocale();
   const FallbackIcon = (category.icon && ICON_MAP[category.icon]) || ShoppingBag;
   const resolvedImage = imageUrl ?? category.image;
   return (
@@ -635,7 +641,7 @@ function CategoryCircleCard({
           {resolvedImage ? (
             <Image
               src={resolvedImage}
-              alt={category.name}
+              alt={translateCategory(category.name)}
               fill
               sizes="(max-width: 640px) 64px, 84px"
               className="object-cover"
@@ -657,7 +663,7 @@ function CategoryCircleCard({
           isSubcategory ? "text-[11px]" : "text-xs sm:text-[13px]"
         } font-normal text-black line-clamp-2 leading-[1.4]`}
       >
-        {category.name}
+        {translateCategory(category.name)}
       </span>
     </Link>
   );
@@ -681,11 +687,11 @@ function ProductTile({
     : 0;
 
   return (
-    <Link
-      href={`/products/${product.slug}`}
-      className="group block bg-white"
-    >
-      <div className="relative aspect-[3/4] bg-[#f6f6f6] rounded-lg overflow-hidden mb-2 sm:mb-2.5 shadow-sm group-hover:shadow-md transition-shadow">
+    <article className="group flex flex-col bg-white rounded-[6px] md:rounded-none overflow-hidden md:overflow-visible">
+      <Link
+        href={`/products/${product.slug}`}
+        className="relative block aspect-[3/4] bg-[#f6f6f6] md:rounded-lg overflow-hidden md:mb-2.5 md:shadow-sm md:group-hover:shadow-md transition-shadow"
+      >
         {imageUrl ? (
           <Image
             src={imageUrl}
@@ -700,7 +706,7 @@ function ProductTile({
           </div>
         )}
         {hasDiscount && (
-          <span className="absolute top-2 left-2 bg-[#e8485a] text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-md">
+          <span className="hidden md:inline-block absolute top-2 left-2 bg-[#e8485a] text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-md">
             -{discountPercent}%
           </span>
         )}
@@ -711,25 +717,46 @@ function ProductTile({
             </span>
           </div>
         )}
-      </div>
-      <h3 className="text-[11px] sm:text-xs text-[#333] group-hover:text-[#111] line-clamp-2 font-medium min-h-[1.5em]">
-        {product.name}
-      </h3>
-      <div className="flex items-center gap-1.5 mt-1 sm:mt-1.5">
-        <span
-          className={`text-xs sm:text-sm font-bold ${
-            hasDiscount ? "text-[#e8485a]" : "text-[#111]"
-          }`}
+      </Link>
+      <div className="px-2 pt-1.5 pb-2.5 md:p-0">
+        <Link
+          href={`/products/${product.slug}`}
+          className="block"
         >
-          {formatPrice(product.price)}
-        </span>
-        {hasDiscount && (
-          <span className="text-[10px] sm:text-[11px] text-[#999] line-through">
-            {formatPrice(product.compare_price!)}
+          <h3 className="text-[12.5px] md:text-xs text-[#222222] md:text-[#333] group-hover:text-[#111] truncate md:whitespace-normal md:line-clamp-2 font-normal md:font-medium leading-[17px] md:leading-normal md:min-h-[1.5em]">
+            {product.name}
+          </h3>
+        </Link>
+        <Link
+          href={`/products/${product.slug}`}
+          className="flex items-baseline gap-1.5 mt-[5px] md:mt-1.5"
+        >
+          <span
+            className={`inline-flex items-baseline font-extrabold md:font-bold leading-none ${
+              hasDiscount ? "text-[#fa6338] md:text-[#e8485a]" : "text-[#000000] md:text-[#111]"
+            }`}
+          >
+            <span className="text-[17px] md:text-sm tracking-[-0.02em] md:tracking-normal md:hidden">
+              {product.price.toLocaleString("sv-SE")}
+            </span>
+            <span className="text-[11px] font-bold ml-[1px] md:hidden">kr</span>
+            <span className="hidden md:inline text-sm">
+              {formatPrice(product.price)}
+            </span>
           </span>
-        )}
+          {hasDiscount && (
+            <span className="text-[11.5px] md:text-[11px] text-[#999999] line-through leading-none">
+              <span className="md:hidden">
+                {product.compare_price!.toLocaleString("sv-SE")}kr
+              </span>
+              <span className="hidden md:inline">
+                {formatPrice(product.compare_price!)}
+              </span>
+            </span>
+          )}
+        </Link>
       </div>
-    </Link>
+    </article>
   );
 }
 

@@ -12,9 +12,9 @@ import {
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Om NU75",
+  title: "Om Noweste",
   description:
-    "Lär känna NU75 – en svensk e-handelsbutik med brett sortiment, tydliga villkor, trygga betalningar och pålitliga leveranser i hela Sverige.",
+    "Lär känna Noweste – en svensk e-handelsbutik med brett sortiment, tydliga villkor, trygga betalningar och pålitliga leveranser i hela Sverige.",
 };
 
 const EDITORIAL_SECTIONS = [
@@ -22,7 +22,7 @@ const EDITORIAL_SECTIONS = [
     eyebrow: "OM OSS",
     title: "En modern e-handelsupplevelse byggd för vardagen.",
     paragraphs: [
-      "NU75 är en svensk nätbutik skapad för att göra det enkelt, tydligt och prisvärt att handla online. Vi samlar ett brett och aktuellt sortiment på ett och samma ställe så att du snabbt hittar det du söker — oavsett om du handlar till dig själv eller till hemmet.",
+      "Noweste är en svensk nätbutik skapad för att göra det enkelt, tydligt och prisvärt att handla online. Vi samlar ett brett och aktuellt sortiment på ett och samma ställe så att du snabbt hittar det du söker — oavsett om du handlar till dig själv eller till hemmet.",
       "Vårt fokus ligger på en smidig köpupplevelse från första klick till levererat paket, med transparenta villkor, säkra betalningsalternativ och en kundservice som finns här när du behöver hjälp.",
     ],
   },
@@ -38,7 +38,7 @@ const EDITORIAL_SECTIONS = [
     eyebrow: "TRYGG E-HANDEL & LEVERANS",
     title: "Säkra betalningar och spårbar frakt i hela Sverige.",
     paragraphs: [
-      "Alla betalningar hos NU75 hanteras krypterat via Stripe Checkout med stöd för etablerade betalningsmetoder som Visa, Mastercard, Swish, Klarna och Apple Pay.",
+      "Alla betalningar hos Noweste hanteras krypterat via Stripe Checkout med stöd för etablerade betalningsmetoder som Visa, Mastercard, Swish, Klarna och Apple Pay.",
       "Vi levererar inom hela Sverige med spårbar frakt via våra leveranspartners PostNord, DB Schenker, DHL och Early Bird. Handlar du för minst 390 kr ingår dessutom fri standardfrakt, och du har alltid 30 dagars öppet köp.",
     ],
   },
@@ -79,7 +79,7 @@ const CUSTOMER_PROMISES = [
     icon: Headphones,
     title: "Kundservice & självhjälp",
     description:
-      "Följ dina ordrar direkt under Mina beställningar eller kontakta vår support på support@NU75.se.",
+      "Följ dina ordrar direkt under Mina beställningar eller kontakta vår support på support@noweste.com.",
   },
 ];
 
@@ -91,7 +91,7 @@ const CORPORATE_LINKS = [
   },
   {
     title: "Karriär",
-    description: "Läs om karriärmöjligheter och hur du söker till NU75.",
+    description: "Läs om karriärmöjligheter och hur du söker till Noweste.",
     href: "/careers",
   },
   {
@@ -121,7 +121,7 @@ export default function AboutPage() {
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-[#999999]" />
             <span className="font-semibold uppercase text-[#222222]">
-              Om NU75
+              Om Noweste
             </span>
           </nav>
         </div>
@@ -131,13 +131,13 @@ export default function AboutPage() {
       <section className="bg-[#f6f6f6] border-b border-[#e5e5e5]">
         <div className="max-w-[960px] mx-auto px-4 sm:px-6 py-12 sm:py-16 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#fa6338] mb-3">
-            Om NU75
+            Om Noweste
           </p>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#222222] mb-4">
             Enklare och tryggare e-handel online
           </h1>
           <p className="text-sm sm:text-base text-[#666666] leading-relaxed max-w-[680px] mx-auto">
-            Välkommen till NU75 — din svenska nätbutik med fokus på ett brett
+            Välkommen till Noweste — din svenska nätbutik med fokus på ett brett
             sortiment, tydliga villkor och smidiga leveranser i hela Sverige.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -183,7 +183,7 @@ export default function AboutPage() {
           </section>
         ))}
 
-        {/* What NU75 offers */}
+        {/* What Noweste offers */}
         <section className="pt-4 border-t border-[#e5e5e5]">
           <div className="text-center max-w-[640px] mx-auto mb-8">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#fa6338] mb-2">
@@ -222,7 +222,7 @@ export default function AboutPage() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#666666] mb-1">
-                MER OM NU75
+                MER OM Noweste
               </p>
               <h2 className="text-xl sm:text-2xl font-bold text-[#222222]">
                 Företagsinformation & kontakt

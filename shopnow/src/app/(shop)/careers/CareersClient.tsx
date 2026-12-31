@@ -24,7 +24,7 @@ const CAREER_AREAS: CareerArea[] = [
     title: "E-handel & Teknik",
     department: "Teknik & Produkt",
     summary:
-      "Utveckling och förvaltning av NU75:s digitala butik, användarupplevelse, prestanda och tekniska integrationer.",
+      "Utveckling och förvaltning av Nowestes digitala butik, användarupplevelse, prestanda och tekniska integrationer.",
     focusAreas: [
       "Webbutveckling för mobil och dator",
       "Användarupplevelse (UX/UI) och konvertering",
@@ -48,7 +48,7 @@ const CAREER_AREAS: CareerArea[] = [
     title: "Marknadsföring & Innehåll",
     department: "Marknad",
     summary:
-      "Digital marknadsföring, kampanjer, produkttexter, visuellt material och partnerrelationer som stärker NU75.",
+      "Digital marknadsföring, kampanjer, produkttexter, visuellt material och partnerrelationer som stärker Noweste.",
     focusAreas: [
       "Kampanjplanering och digital närvaro",
       "Produktpresentation och innehållsskapande",
@@ -74,7 +74,7 @@ const CULTURE_PILLARS = [
     number: "01",
     title: "Kunden i fokus",
     description:
-      "Varje beslut utgår från hur vi skapar en enklare, tryggare och tydligare köpupplevelse för NU75:s kunder.",
+      "Varje beslut utgår från hur vi skapar en enklare, tryggare och tydligare köpupplevelse för Nowestes kunder.",
   },
   {
     number: "02",
@@ -140,7 +140,7 @@ export default function CareersClient() {
         <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-14 sm:py-20 text-center">
           <div className="inline-flex items-center gap-2 mb-5">
             <span className="text-xs font-bold uppercase tracking-[0.25em] text-white/80">
-              NU75
+              Noweste
             </span>
             <span className="bg-white text-[#111111] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider">
               Karriär
@@ -148,7 +148,7 @@ export default function CareersClient() {
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-bold uppercase tracking-tight leading-tight max-w-[820px] mx-auto">
-            Var med och forma framtidens e-handel hos NU75
+            Var med och forma framtidens e-handel hos Noweste
           </h1>
           <p className="mt-4 text-sm sm:text-base text-white/75 max-w-[620px] mx-auto leading-relaxed">
             Utforska våra arbetsområden och skicka din ansökan eller
@@ -191,7 +191,7 @@ export default function CareersClient() {
             En enkel, tydlig och pålitlig shoppingupplevelse
           </h2>
           <p className="text-sm sm:text-[15px] text-[#555555] leading-relaxed">
-            Hos NU75 bygger vi en modern e-handelsbutik för kunder i Sverige. Vi
+            Hos Noweste bygger vi en modern e-handelsbutik för kunder i Sverige. Vi
             värdesätter engagerade personer som trivs i en digital miljö och
             vill bidra till hög kvalitet i allt från teknik och sortiment till
             kundservice och marknadsföring.
@@ -325,7 +325,7 @@ export default function CareersClient() {
                           </ul>
                         </div>
                         <a
-                          href={`mailto:careers@NU75.se?subject=${encodeURIComponent(
+                          href={`mailto:careers@noweste.com?subject=${encodeURIComponent(
                             `Intresseanmälan – ${area.title}`
                           )}`}
                           className="inline-flex items-center gap-2 bg-[#222222] text-white px-6 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-black transition-colors"
@@ -352,15 +352,15 @@ export default function CareersClient() {
               ANSÖKAN
             </p>
             <h2 className="text-2xl font-bold text-[#222222]">
-              Så ansöker du till NU75
+              Så ansöker du till Noweste
             </h2>
             <p className="text-sm text-[#555555] leading-relaxed">
               Skicka din ansökan eller spontanansökan via e-post till{" "}
               <a
-                href="mailto:careers@NU75.se"
+                href="mailto:careers@noweste.com"
                 className="font-semibold text-[#222222] underline underline-offset-2"
               >
-                careers@NU75.se
+                careers@noweste.com
               </a>{" "}
               och ange vilket område eller vilken roll du är intresserad av i
               ämnesraden.
@@ -373,7 +373,7 @@ export default function CareersClient() {
                 <li>• CV eller sammanfattning av din erfarenhet och utbildning</li>
                 <li>
                   • Kort personligt brev om vem du är och hur du vill bidra hos
-                  NU75
+                  Noweste
                 </li>
                 <li>
                   • Eventuell portfolio, GitHub-länk eller andra relevanta
@@ -392,14 +392,14 @@ export default function CareersClient() {
             </h3>
             <p className="text-sm text-white/80 leading-relaxed">
               Vi hör alltid gärna från drivna personer som vill vara med och
-              utveckla NU75 framåt.
+              utveckla Noweste framåt.
             </p>
             <a
-              href="mailto:careers@NU75.se?subject=Spontanans%C3%B6kan%20NU75"
+              href="mailto:careers@noweste.com?subject=Spontanans%C3%B6kan%20Noweste"
               className="inline-flex items-center justify-center gap-2 bg-white text-[#222222] px-6 py-3 text-xs font-bold uppercase tracking-wider hover:bg-[#f0f0f0] transition-colors w-full"
             >
               <Mail className="h-4 w-4" />
-              careers@NU75.se
+              careers@noweste.com
             </a>
           </div>
         </section>

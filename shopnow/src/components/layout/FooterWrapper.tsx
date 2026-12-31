@@ -16,5 +16,9 @@ export default function FooterWrapper() {
   ) {
     return null;
   }
-  return <Footer />;
+  return (
+    <div className="hidden lg:block">
+      <Footer />
+    </div>
+  );
 }

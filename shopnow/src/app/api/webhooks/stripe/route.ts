@@ -3,6 +3,8 @@ import Stripe from "stripe";
 import { db } from "@/lib/db";
 import { ensureOrderSchema } from "@/lib/orders";
 import { sendOrderConfirmationEmail } from "@/lib/email";
+import { sendOrderRecommendationsIfEligible } from "@/lib/emailMarketing";
+import { recordCouponRedemption } from "@/lib/coupons";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2026-11-18.endive",
@@ -69,15 +71,23 @@ export async function POST(request: NextRequest) {
       const {
         firstName,
         lastName,
-        email,
+        email: metadataEmail,
         phone,
         street,
         zip,
         city,
         country,
         shippingMethod,
+        couponCode,
+        couponDeductionSek: rawCouponDeductionSek,
         items: itemsJson,
       } = session.metadata || {};
+
+      const email =
+        metadataEmail ||
+        session.customer_email ||
+        session.customer_details?.email ||
+        "";
 
       if (!email || !itemsJson) {
         console.error("Missing required metadata in session:", session.id);
@@ -87,7 +97,29 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const items: Array<{ product_id: string; quantity: number; color?: string | null; size?: string | null }> = JSON.parse(itemsJson);
+      const rawItems: Array<{
+        productId?: string;
+        product_id?: string;
+        quantity: number;
+        color?: string | null;
+        size?: string | null;
+      }> = JSON.parse(itemsJson);
+      const items = rawItems
+        .map((item) => ({
+          product_id: String(item.productId ?? item.product_id ?? ""),
+          quantity: Number(item.quantity),
+          color: item.color ?? null,
+          size: item.size ?? null,
+        }))
+        .filter((item) => item.product_id && Number.isFinite(item.quantity) && item.quantity > 0);
+
+      if (items.length === 0) {
+        console.error("No valid items in webhook metadata:", session.id);
+        return NextResponse.json(
+          { error: "No valid items" },
+          { status: 400 }
+        );
+      }
 
       // Hämta produktinformation
       const productIds: string[] = [
@@ -96,7 +128,7 @@ export async function POST(request: NextRequest) {
       const placeholders = productIds.map(() => "?").join(",");
       const productsResult = await db.execute({
         sql: `SELECT id, name, slug, price FROM products WHERE id IN (${placeholders})`,
-        args: productIds as any,
+        args: productIds,
       });
 
       const productMap = new Map(
@@ -113,7 +145,7 @@ export async function POST(request: NextRequest) {
       // Hämta produktbilder
       const imagesResult = await db.execute({
         sql: `SELECT product_id, url FROM product_images WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC`,
-        args: productIds as any,
+        args: productIds,
       });
       const imageMap = new Map<string, string>();
       for (const row of imagesResult.rows) {
@@ -175,7 +207,15 @@ export async function POST(request: NextRequest) {
         shipping = 49;
       }
 
-      const total = subtotal + shipping;
+      const couponDeductionSek = Math.max(
+        0,
+        Number(rawCouponDeductionSek ?? 0) || 0
+      );
+      const total =
+        typeof session.amount_total === "number" &&
+        Number.isFinite(session.amount_total)
+          ? session.amount_total / 100
+          : Math.max(0, subtotal - couponDeductionSek) + shipping;
 
       await ensureOrderSchema();
 
@@ -243,6 +283,21 @@ export async function POST(request: NextRequest) {
 
       await db.batch(statements, "write");
 
+      if (couponCode?.trim() && couponDeductionSek > 0) {
+        await recordCouponRedemption({
+          code: couponCode.trim(),
+          orderRef:
+            (typeof session.payment_intent === "string"
+              ? session.payment_intent
+              : null) ||
+            session.id ||
+            orderNumber,
+          email: email.trim(),
+          subtotalSek: subtotal,
+          deductedSek: couponDeductionSek,
+        });
+      }
+
       console.log("Order created successfully:", orderNumber);
       
       // Skicka orderbekräftelse via e-post
@@ -264,6 +319,24 @@ export async function POST(request: NextRequest) {
       } catch (emailError) {
         // Logga fel men låt inte e-postfel stoppa webhook-processen
         console.error("Email sending error in webhook:", emailError);
+      }
+
+      // Skicka automatiskt varierade produktrekommendationer efter bekräftad beställning
+      try {
+        await sendOrderRecommendationsIfEligible({
+          orderNumber,
+          userId: orderUserId,
+          email: email.trim(),
+          customerName,
+          stripeSessionId: session.id,
+          paymentIntentId:
+            typeof session.payment_intent === "string"
+              ? session.payment_intent
+              : null,
+          purchasedProductIds: [...quantities.keys()],
+        });
+      } catch (recError) {
+        console.error("Post-order recommendation email error in webhook:", recError);
       }
     }
 

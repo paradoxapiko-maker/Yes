@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { useCartStore } from "@/store/cartStore";
+import { useLocale } from "@/store/localeStore";
 import { CheckIcon } from "@/components/checkout/fields";
 import { ShieldCheck } from "lucide-react";
 
@@ -20,6 +21,7 @@ function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("session_id");
   const { clearCart } = useCartStore();
+  const { t, formatPrice } = useLocale();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -116,42 +118,38 @@ function CheckoutSuccessContent() {
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#111]">
             <CheckIcon />
           </div>
-          <h1 className="mt-5 text-xl font-bold text-[#111]">Tack för din beställning!</h1>
+          <h1 className="mt-5 text-xl font-bold text-[#111]">{t.stepOrderReceived}</h1>
           <p className="mt-2 text-sm text-[#777]">
-            Din betalning har genomförts och beställningen behandlas nu.
+            {t.stepPaymentConfirmed}
           </p>
 
           <div className="mx-auto mt-6 max-w-sm rounded-md bg-[#fafafa] px-4 py-4 text-left">
             <div className="flex justify-between text-sm">
-              <span className="text-[#777]">Ordernummer</span>
+              <span className="text-[#777]">{t.orderNumber}</span>
               <span className="font-semibold text-[#111]">
-                {order.orderNumber?.trim() || "Ditt ordernummer ges strax."}
+                {order.orderNumber?.trim() || t.orderNumberPending}
               </span>
             </div>
             <div className="mt-2 flex justify-between text-sm">
-              <span className="text-[#777]">Totalt</span>
+              <span className="text-[#777]">{t.total}</span>
               <span className="font-semibold text-[#111]">
-                {order.total.toLocaleString("sv-SE")} kr
+                {formatPrice(order.total)}
               </span>
             </div>
             <div className="mt-2 flex justify-between text-sm">
-              <span className="text-[#777]">E-post</span>
+              <span className="text-[#777]">{t.emailAddress}</span>
               <span className="font-medium text-[#111]">{order.email}</span>
             </div>
             <div className="mt-2 flex justify-between text-sm">
-              <span className="text-[#777]">Namn</span>
+              <span className="text-[#777]">{t.fullName}</span>
               <span className="font-medium text-[#111]">{order.customerName}</span>
             </div>
           </div>
 
-          <p className="mt-4 text-xs text-[#999]">
-            En orderbekräftelse har skickats till din e-postadress.
-          </p>
-
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link href="/products">
               <Button variant="secondary" size="lg" className="w-full rounded-md px-8 sm:w-auto">
-                Fortsätt shoppa
+                {t.continueShopping}
               </Button>
             </Link>
             <button
@@ -159,7 +157,7 @@ function CheckoutSuccessContent() {
               onClick={() => router.push("/")}
               className="text-sm font-medium text-[#e8485a] transition hover:underline"
             >
-              Tillbaka till startsidan
+              {t.home}
             </button>
           </div>
 

@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import ProductGrid from "@/components/product/ProductGrid";
+import SheinEmptyProductsState from "@/components/product/SheinEmptyProductsState";
 import {
   HOT_SEARCH_TERMS,
   clearRecentSearches,
@@ -22,15 +23,17 @@ import {
   saveRecentSearch,
 } from "@/components/search/SheinSearchBar";
 import type { Category, Product } from "@/types";
+import { useLocale } from "@/store/localeStore";
+import type { UIStrings } from "@/lib/i18n";
 
 type SortKey = "recommended" | "newest" | "price_asc" | "price_desc";
 type PriceRangeKey = "under200" | "200to500" | "500to1000" | "over1000";
 
-const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
-  { key: "recommended", label: "Rekommenderat" },
-  { key: "newest", label: "Nyanlänt" },
-  { key: "price_asc", label: "Pris: Lågt till högt" },
-  { key: "price_desc", label: "Pris: Högt till lågt" },
+const SORT_OPTIONS: Array<{ key: SortKey; labelKey: keyof UIStrings }> = [
+  { key: "recommended", labelKey: "recommended" },
+  { key: "newest", labelKey: "newest" },
+  { key: "price_asc", labelKey: "priceLowToHigh" },
+  { key: "price_desc", labelKey: "priceHighToLow" },
 ];
 
 const PRICE_RANGES: Array<{
@@ -56,6 +59,7 @@ export default function SearchResultsClient({
   categories,
 }: SearchResultsClientProps) {
   const router = useRouter();
+  const { t, translateCategory } = useLocale();
   const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState<SortKey>("recommended");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
@@ -112,9 +116,20 @@ export default function SearchResultsClient({
       list = list.filter((p) => set.has(p.category_id));
     }
     if (onlySale) {
-      list = list.filter(
+      const discounted = list.filter(
         (p) => p.compare_price !== null && p.compare_price > p.price
       );
+      if (discounted.length > 0) {
+        list = discounted;
+      } else {
+        const sortedPrices = list
+          .map((p) => p.price)
+          .filter((price) => price > 0)
+          .sort((a, b) => a - b);
+        const medianPrice =
+          sortedPrices[Math.floor(sortedPrices.length * 0.5)] ?? Infinity;
+        list = list.filter((p) => p.price > 0 && p.price <= medianPrice);
+      }
     }
     if (onlyInStock) {
       list = list.filter((p) => p.stock > 0);
@@ -200,7 +215,7 @@ export default function SearchResultsClient({
   };
 
   const currentSortLabel =
-    SORT_OPTIONS.find((o) => o.key === sort)?.label ?? "Rekommenderat";
+    t[SORT_OPTIONS.find((o) => o.key === sort)?.labelKey ?? "recommended"];
 
   const filterContent = (
     <div className="space-y-4 text-[13px] text-[#222222]">
@@ -212,7 +227,7 @@ export default function SearchResultsClient({
             onClick={() => toggleSection("category")}
             className="flex w-full items-center justify-between py-1 text-[13px] font-bold text-[#222222] cursor-pointer"
           >
-            <span>Kategori</span>
+            <span>{t.category}</span>
             {openSections.category ? (
               <Minus className="h-3.5 w-3.5 text-[#666666]" />
             ) : (
@@ -232,7 +247,7 @@ export default function SearchResultsClient({
                         onChange={() => toggleCategory(cat.id)}
                         className="h-3.5 w-3.5 accent-[#222222] rounded-none cursor-pointer"
                       />
-                      <span className="truncate">{cat.name}</span>
+                      <span className="truncate">{translateCategory(cat.name)}</span>
                     </label>
                   </li>
                 );
@@ -249,7 +264,7 @@ export default function SearchResultsClient({
           onClick={() => toggleSection("deals")}
           className="flex w-full items-center justify-between py-1 text-[13px] font-bold text-[#222222] cursor-pointer"
         >
-          <span>Erbjudanden</span>
+          <span>{t.deals}</span>
           {openSections.deals ? (
             <Minus className="h-3.5 w-3.5 text-[#666666]" />
           ) : (
@@ -266,7 +281,7 @@ export default function SearchResultsClient({
                   onChange={(e) => setOnlySale(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[#222222] rounded-none cursor-pointer"
                 />
-                <span>Rea / Nedsatt pris</span>
+                <span>{t.saleAndDeals}</span>
               </label>
             </li>
             <li>
@@ -277,7 +292,7 @@ export default function SearchResultsClient({
                   onChange={(e) => setOnlyInStock(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[#222222] rounded-none cursor-pointer"
                 />
-                <span>I lager</span>
+                <span>{t.inStock}</span>
               </label>
             </li>
           </ul>
@@ -291,7 +306,7 @@ export default function SearchResultsClient({
           onClick={() => toggleSection("price")}
           className="flex w-full items-center justify-between py-1 text-[13px] font-bold text-[#222222] cursor-pointer"
         >
-          <span>Pris</span>
+          <span>{t.price}</span>
           {openSections.price ? (
             <Minus className="h-3.5 w-3.5 text-[#666666]" />
           ) : (
@@ -326,7 +341,7 @@ export default function SearchResultsClient({
           onClick={resetFilters}
           className="w-full h-9 border border-[#222222] text-[12px] font-bold uppercase tracking-wider text-[#222222] hover:bg-[#f6f6f6] transition-colors cursor-pointer"
         >
-          Rensa filter ({activeFilterCount})
+          {t.clearFilters} ({activeFilterCount})
         </button>
       )}
     </div>
@@ -347,8 +362,8 @@ export default function SearchResultsClient({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Sök produkter, märken..."
-              aria-label="Sök produkter"
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
               className="flex-1 h-full pl-3.5 sm:pl-3 pr-2 text-[13px] text-[#222222] placeholder-[#767676] outline-none bg-transparent min-w-0"
             />
             {query.length > 0 && (
@@ -378,7 +393,7 @@ export default function SearchResultsClient({
               <section>
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-[16px] font-bold text-[#222222]">
-                    Senaste sökning
+                    {t.recentSearches}
                   </h2>
                   <button
                     type="button"
@@ -386,11 +401,11 @@ export default function SearchResultsClient({
                       clearRecentSearches();
                       setRecent([]);
                     }}
-                    aria-label="Rensa tidigare sökningar"
+                    aria-label={t.clear}
                     className="inline-flex items-center gap-1 text-[12px] text-[#666666] hover:text-[#000000] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>Rensa</span>
+                    <span>{t.clear}</span>
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -410,7 +425,7 @@ export default function SearchResultsClient({
 
             <section>
               <h2 className="mb-3 text-[16px] font-bold text-[#222222]">
-                Sök och hitta
+                {t.searchAndDiscover}
               </h2>
               <div className="flex flex-wrap gap-2">
                 {HOT_SEARCH_TERMS.map(({ term, hot }) => (
@@ -437,17 +452,25 @@ export default function SearchResultsClient({
             {/* SHEIN sökresultat-rubrik: "Sökresultat för" grå + "term" fet kursiv */}
             <div className="mb-4 flex items-baseline justify-between gap-3">
               <h1 className="text-[14px] sm:text-[15px] text-[#767676] truncate">
-                Sökresultat för{" "}
+                {t.searchResultsFor}{" "}
                 <span className="font-bold italic text-[#222222]">
                   &quot;{query.trim()}&quot;
                 </span>
               </h1>
               <span className="text-[12px] text-[#767676] shrink-0">
-                {filteredProducts.length}{" "}
-                {filteredProducts.length === 1 ? "resultat" : "resultat"}
+                {filteredProducts.length} {t.resultsWord}
               </span>
             </div>
 
+            {baseMatches.length === 0 ? (
+              /* SHEIN.com tomt sökresultat (Desktop & Mobil) */
+              <SheinEmptyProductsState
+                title={t.noProductsFound}
+                subtitle={`"${query.trim()}"`}
+                actionLabel={t.goBack}
+              />
+            ) : (
+            <>
             {/* Mobil: SHEIN horisontell sorterings- & filterrad */}
             <div className="lg:hidden -mx-3 mb-3 border-y border-[#ebebeb] bg-white px-3">
               <div className="flex items-center justify-between h-[38px] text-[12px]">
@@ -460,7 +483,7 @@ export default function SearchResultsClient({
                       : "text-[#666666]"
                   }`}
                 >
-                  Rekommenderat
+                  {t.recommended}
                 </button>
                 <button
                   type="button"
@@ -471,7 +494,7 @@ export default function SearchResultsClient({
                       : "text-[#666666]"
                   }`}
                 >
-                  Nyanlänt
+                  {t.newest}
                 </button>
                 <button
                   type="button"
@@ -486,7 +509,7 @@ export default function SearchResultsClient({
                       : "text-[#666666]"
                   }`}
                 >
-                  <span>Pris</span>
+                  <span>{t.price}</span>
                   <ArrowUpDown className="h-3 w-3" />
                 </button>
                 <span className="h-3.5 w-[1px] bg-[#e5e5e5]" aria-hidden="true" />
@@ -500,7 +523,7 @@ export default function SearchResultsClient({
                   }`}
                 >
                   <span>
-                    Filtrera
+                    {t.filter}
                     {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
                   </span>
                   <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -512,11 +535,11 @@ export default function SearchResultsClient({
             <div className="flex items-start gap-7">
               {/* Vänster filterkolumn (desktop) */}
               <aside
-                aria-label="Filtrera sökresultat"
+                aria-label={t.filter}
                 className="hidden lg:block w-[190px] shrink-0 sticky top-20"
               >
                 <h2 className="mb-3 pb-2 border-b border-[#ebebeb] text-[15px] font-bold text-[#222222]">
-                  Filtrera
+                  {t.filter}
                 </h2>
                 {filterContent}
               </aside>
@@ -533,7 +556,7 @@ export default function SearchResultsClient({
                         onClick={() => setSortMenuOpen((v) => !v)}
                         className="flex h-[36px] items-center gap-2 border border-[#e5e5e5] bg-white px-3 text-[12px] hover:border-[#222222] transition-colors cursor-pointer"
                       >
-                        <span className="text-[#767676]">Sortera efter</span>
+                        <span className="text-[#767676]">{t.sortBy}</span>
                         <span className="font-bold text-[#222222]">
                           {currentSortLabel}
                         </span>
@@ -561,7 +584,7 @@ export default function SearchResultsClient({
                                   : "text-[#444444]"
                               }`}
                             >
-                              <span>{option.label}</span>
+                              <span>{t[option.labelKey]}</span>
                               {sort === option.key && (
                                 <Check className="h-3.5 w-3.5 text-[#000000]" />
                               )}
@@ -581,7 +604,7 @@ export default function SearchResultsClient({
                           : "bg-[#f6f6f6] text-[#222222] hover:bg-[#ebebeb]"
                       }`}
                     >
-                      Rea &amp; Erbjudanden
+                      {t.saleAndDeals}
                     </button>
                     <button
                       type="button"
@@ -592,7 +615,7 @@ export default function SearchResultsClient({
                           : "bg-[#f6f6f6] text-[#222222] hover:bg-[#ebebeb]"
                       }`}
                     >
-                      I lager
+                      {t.inStock}
                     </button>
 
                     {activeFilterCount > 0 && (
@@ -601,7 +624,7 @@ export default function SearchResultsClient({
                         onClick={resetFilters}
                         className="text-[12px] text-[#666666] underline hover:text-[#222222] cursor-pointer"
                       >
-                        Rensa filter
+                        {t.clearFilters}
                       </button>
                     )}
                   </div>
@@ -618,7 +641,7 @@ export default function SearchResultsClient({
                         : "bg-[#f6f6f6] text-[#222222]"
                     }`}
                   >
-                    Rea
+                    {t.saleShort}
                   </button>
                   <button
                     type="button"
@@ -629,7 +652,7 @@ export default function SearchResultsClient({
                         : "bg-[#f6f6f6] text-[#222222]"
                     }`}
                   >
-                    I lager
+                    {t.inStock}
                   </button>
                   {availableCategories.map((cat) => {
                     const active = selectedCategories.includes(cat.id);
@@ -644,7 +667,7 @@ export default function SearchResultsClient({
                             : "bg-[#f6f6f6] text-[#222222]"
                         }`}
                       >
-                        {cat.name}
+                        {translateCategory(cat.name)}
                       </button>
                     );
                   })}
@@ -653,10 +676,21 @@ export default function SearchResultsClient({
                 {/* Befintlig ProductGrid */}
                 <ProductGrid
                   products={filteredProducts}
-                  emptyMessage={`Inga produkter matchar "${query.trim()}".`}
+                  emptyMessage={t.noProductsFound}
+                  emptySubtitle={
+                    activeFilterCount > 0
+                      ? t.noMatchingFilters
+                      : `"${query.trim()}"`
+                  }
+                  emptyActionLabel={
+                    activeFilterCount > 0 ? t.clearFilters : t.goBack
+                  }
+                  onEmptyAction={activeFilterCount > 0 ? resetFilters : undefined}
                 />
               </div>
             </div>
+            </>
+            )}
           </>
         )}
       </div>
@@ -667,7 +701,7 @@ export default function SearchResultsClient({
           className="lg:hidden fixed inset-0 z-[70] flex justify-end bg-black/50"
           role="dialog"
           aria-modal="true"
-          aria-label="Filtrera sökresultat"
+          aria-label={t.filter}
           onClick={() => setMobileFilterOpen(false)}
         >
           <div
@@ -675,11 +709,13 @@ export default function SearchResultsClient({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#ebebeb] px-4 py-3.5">
-              <h2 className="text-[15px] font-bold text-[#222222]">Filtrera</h2>
+              <h2 className="text-[15px] font-bold text-[#222222]">
+                {t.filter}
+              </h2>
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
-                aria-label="Stäng filter"
+                aria-label={t.close}
                 className="text-[#222222] cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -694,14 +730,14 @@ export default function SearchResultsClient({
                 onClick={resetFilters}
                 className="h-10 flex-1 border border-[#222222] text-[12px] font-bold uppercase text-[#222222] cursor-pointer"
               >
-                Rensa
+                {t.clear}
               </button>
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
                 className="h-10 flex-1 bg-[#000000] text-[12px] font-bold uppercase text-white cursor-pointer"
               >
-                Visa ({filteredProducts.length})
+                {t.view} ({filteredProducts.length})
               </button>
             </div>
           </div>
