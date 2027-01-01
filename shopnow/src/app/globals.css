@@ -452,7 +452,7 @@ body {
   }
 }
 
-/* Animated Discount Pop-up spring entrance */
+/* Animated Discount Pop-up spring entrance & mobile bottom-sheet Motion UI */
 @keyframes nw-popup-spring {
   0% {
     opacity: 0;
@@ -461,6 +461,133 @@ body {
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes nw-sheet-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 44px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes nw-sheet-down-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.97);
+  }
+}
+
+@keyframes nw-backdrop-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes nw-stagger-fade-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nw-coupon-stamp-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.93) rotate(-0.8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.015) rotate(0.25deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes nw-confetti-burst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.5) rotate(0deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--nw-tx, 0px), var(--nw-ty, -44px), 0) scale(1.1) rotate(var(--nw-rot, 160deg));
+  }
+}
+
+@keyframes nw-check-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-14deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.16) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes nw-flash-ribbon-flow {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes nw-flash-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+@keyframes nw-zap-flicker {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.18) rotate(-8deg);
+  }
+  70% {
+    transform: scale(0.96) rotate(4deg);
+  }
+}
+
+@keyframes nw-progress-wave {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
   }
 }
 
@@ -581,6 +708,90 @@ body {
   animation: nw-popup-spring 340ms var(--ease-spring) both;
 }
 
+.nw-sheet-enter {
+  animation: nw-sheet-up 380ms var(--ease-spring) both;
+}
+
+@media (min-width: 640px) {
+  .nw-sheet-enter {
+    animation: nw-popup-spring 360ms var(--ease-spring) both;
+  }
+}
+
+.nw-sheet-exit {
+  animation: nw-sheet-down-out 200ms var(--ease-smooth) forwards;
+}
+
+.nw-backdrop-exit {
+  animation: nw-backdrop-out 200ms var(--ease-smooth) forwards;
+}
+
+.nw-stagger-item {
+  animation: nw-stagger-fade-up 360ms var(--ease-shein) both;
+}
+
+.nw-coupon-stamp {
+  animation: nw-coupon-stamp-in 480ms var(--ease-spring) both;
+}
+
+.nw-confetti-particle {
+  animation: nw-confetti-burst 820ms var(--ease-shein) forwards;
+  will-change: transform, opacity;
+}
+
+.nw-check-pop {
+  animation: nw-check-stamp 360ms var(--ease-spring) both;
+}
+
+.nw-flash-ribbon {
+  background-size: 200% 200%;
+  animation: nw-flash-ribbon-flow 4.5s ease-in-out infinite;
+}
+
+.nw-flash-ring {
+  animation: nw-flash-ping 1.7s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.nw-zap-pulse {
+  animation: nw-zap-flicker 1.9s ease-in-out infinite;
+}
+
+.nw-progress-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.5) 50%,
+    transparent 100%
+  );
+  animation: nw-progress-wave 2.4s ease-in-out infinite;
+}
+
+.nw-cta-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.nw-cta-shine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.34) 50%,
+    transparent 100%
+  );
+  animation: nw-light-sweep 3.4s var(--ease-shein) infinite;
+  pointer-events: none;
+}
+
 .nw-flash-dot {
   animation: nw-flash-pulse 1.6s ease-in-out infinite;
 }
@@ -632,6 +843,18 @@ body {
   .nw-countdown-tick,
   .nw-floating-banner,
   .nw-popup-enter,
+  .nw-sheet-enter,
+  .nw-sheet-exit,
+  .nw-backdrop-exit,
+  .nw-stagger-item,
+  .nw-coupon-stamp,
+  .nw-confetti-particle,
+  .nw-check-pop,
+  .nw-flash-ribbon,
+  .nw-flash-ring,
+  .nw-zap-pulse,
+  .nw-progress-shimmer::after,
+  .nw-cta-shine::after,
   .nw-flash-dot,
   .nw-pointer-spinning,
   .nw-orbit-loader {

@@ -22,7 +22,6 @@ import {
   selectNextOfferForCustomer,
   type CreatedCouponOffer,
 } from "@/lib/couponOffers";
-import { syncCouponsFromExternalSources } from "@/lib/couponSync";
 import {
   getCouponCampaignProfileByTheme,
   pickCouponShowcaseImage,
@@ -33,6 +32,7 @@ import {
   loadEmailHistorySnapshot,
   recordEmailProductHistory,
   selectEmailRecommendations,
+  type EmailHistorySnapshot,
   type SelectedEmailProduct,
 } from "@/lib/emailRecommendations";
 import { getCustomerInterestProfile } from "@/lib/customerPersonalization";
@@ -41,6 +41,8 @@ import { resolvePublicEmailAppUrl } from "@/lib/emailLayout";
 
 export const CONFIRMATION_TOKEN_TTL_DAYS = 14;
 export const CONFIRMATION_HANDOFF_COOKIE = "noweste_reg_confirm_token";
+/** Lättviktig klientläsbar flaggcookie som signalerar väntande bekräftelseerbjudanden även om query-parametrar rensats vid omdirigering. */
+export const CONFIRMATION_READY_COOKIE = "noweste_confirm_ready";
 const CONFIRMATION_SCHEMA_VERSION = 1;
 
 const globalForRegConfirm = globalThis as typeof globalThis & {
@@ -743,6 +745,19 @@ export async function getPostConfirmationOffersBundle(params: {
       };
     }
 
+    const emptyHistory: EmailHistorySnapshot = {
+      recentProductIds: new Set<string>(),
+      recentProductSlugs: new Set<string>(),
+      lastDispatchProductIds: new Set<string>(),
+      productLastSentAt: new Map<string, number>(),
+      recentThemes: [],
+      recentLayoutVariants: [],
+      recentCopyVariants: [],
+      recentPromoCodes: new Set<string>(),
+      sendsSinceLastDiscount: 99,
+      lastDiscountSentAt: null,
+    };
+
     const [
       shownWeb,
       dispatchedHistory,
@@ -755,26 +770,33 @@ export async function getPostConfirmationOffersBundle(params: {
       getCustomerShownWebOffers({
         userId: tokenRecord.user_id,
         email: tokenRecord.email,
-      }),
+      }).catch(() => ({
+        offerKeys: new Set<string>(),
+        couponCodes: new Set<string>(),
+      })),
       getCustomerDispatchedCouponHistory({
         userId: tokenRecord.user_id,
         email: tokenRecord.email,
-      }),
+      }).catch(() => ({
+        offerKeys: new Set<string>(),
+        couponCodes: new Set<string>(),
+        tiers: new Set<number>(),
+      })),
       getCustomerActivePersonalCoupons({
         userId: tokenRecord.user_id,
         email: tokenRecord.email,
         nowMs,
-      }),
-      syncCouponsFromExternalSources({ nowMs })
-        .then(() => getActiveCampaignCoupons(nowMs, 20))
-        .catch(() => []),
+      }).catch(() => []),
+      // Läs redan synkade aktiva kampanjkuponger direkt från databasen utan att
+      // blockera sidvisningen på externa leverantörsanrop.
+      getActiveCampaignCoupons(nowMs, 20).catch(() => []),
       fetchEligibleEmailCatalog(250).catch(() => []),
       getPopularProductOrderCounts().catch(() => new Map<string, number>()),
       getPendingPersonalCouponsForCustomer({
         userId: tokenRecord.user_id,
         email: tokenRecord.email,
         nowMs,
-      }),
+      }).catch(() => []),
       deactivateExpiredCoupons(nowMs).catch(() => 0),
     ]);
 
@@ -817,53 +839,60 @@ export async function getPostConfirmationOffersBundle(params: {
       });
 
       if (nextOffer?.kind === "catalog_offer") {
-        const offer = nextOffer.offer;
-        const profile = getCouponCampaignProfileByTheme(offer.visualTheme);
-        const showcaseImageUrl = pickCouponShowcaseImage({
-          catalog,
-          profile,
-          seedIndex: stableHash(tokenRecord.email),
-        });
-        const created = await createDiscountCoupon({
-          tierPercent: offer.percent,
-          userId: tokenRecord.user_id,
-          email: tokenRecord.email,
-          campaignId: offer.offerKey,
-          campaignLabel: offer.campaignLabel,
-          source: "welcome",
-          validHours: offer.validHoursWelcome,
-          maxUses: 1,
-          codePrefix: "VALKOMMEN",
-          categorySlug: offer.categorySlug,
-          categoryLabel: offer.categoryLabel,
-          restrictToCategory: offer.restrictToCategory,
-          preventDuplicate: true,
-          imageUrl: showcaseImageUrl,
-          offerUrl: offer.offerUrl,
-          minOrderSek: offer.minOrderSek,
-          termsText: offer.termsText,
-          visualTheme: offer.visualTheme,
-          nowMs,
-        });
-        const reservation = await reserveCustomerCouponDispatch({
-          userId: tokenRecord.user_id,
-          email: tokenRecord.email,
-          offerKey: offer.offerKey,
-          couponId: created.id,
-          couponCode: created.code,
-          discountPercent: created.discount_percent,
-          source: "welcome",
-          campaignId: offer.offerKey,
-          emailType: "web_confirmation",
-          nowMs,
-        });
-        if (reservation.reserved && reservation.dispatchId) {
-          await markCustomerCouponDispatchSent(reservation.dispatchId, {
+        try {
+          const offer = nextOffer.offer;
+          const profile = getCouponCampaignProfileByTheme(offer.visualTheme);
+          const showcaseImageUrl = pickCouponShowcaseImage({
+            catalog,
+            profile,
+            seedIndex: stableHash(tokenRecord.email),
+          });
+          const created = await createDiscountCoupon({
+            tierPercent: offer.percent,
+            userId: tokenRecord.user_id,
+            email: tokenRecord.email,
+            campaignId: offer.offerKey,
+            campaignLabel: offer.campaignLabel,
+            source: "welcome",
+            validHours: offer.validHoursWelcome,
+            maxUses: 1,
+            codePrefix: "VALKOMMEN",
+            categorySlug: offer.categorySlug,
+            categoryLabel: offer.categoryLabel,
+            restrictToCategory: offer.restrictToCategory,
+            preventDuplicate: true,
+            imageUrl: showcaseImageUrl,
+            offerUrl: offer.offerUrl,
+            minOrderSek: offer.minOrderSek,
+            termsText: offer.termsText,
+            visualTheme: offer.visualTheme,
+            nowMs,
+          });
+          const reservation = await reserveCustomerCouponDispatch({
+            userId: tokenRecord.user_id,
+            email: tokenRecord.email,
+            offerKey: offer.offerKey,
             couponId: created.id,
             couponCode: created.code,
-          });
+            discountPercent: created.discount_percent,
+            source: "welcome",
+            campaignId: offer.offerKey,
+            emailType: "web_confirmation",
+            nowMs,
+          }).catch(() => ({ reserved: false as const, dispatchId: null }));
+          if (reservation.reserved && reservation.dispatchId) {
+            await markCustomerCouponDispatchSent(reservation.dispatchId, {
+              couponId: created.id,
+              couponCode: created.code,
+            }).catch(() => {});
+          }
+          personalCoupons.unshift(created);
+        } catch (createErr) {
+          console.error(
+            "getPostConfirmationOffersBundle createDiscountCoupon fallback:",
+            createErr
+          );
         }
-        personalCoupons.unshift(created);
       }
     }
 
@@ -913,7 +942,7 @@ export async function getPostConfirmationOffersBundle(params: {
     const [history, interest] = await Promise.all([
       loadEmailHistorySnapshot(recipientKey, nowMs, {
         additionalRecipientKeys: ["__global__"],
-      }),
+      }).catch(() => emptyHistory),
       getCustomerInterestProfile({
         userId: tokenRecord.user_id,
         email: tokenRecord.email,

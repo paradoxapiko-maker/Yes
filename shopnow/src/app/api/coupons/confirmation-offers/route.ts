@@ -3,17 +3,38 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   acknowledgePostConfirmationOffersShown,
   CONFIRMATION_HANDOFF_COOKIE,
+  CONFIRMATION_READY_COOKIE,
   getPostConfirmationOffersBundle,
 } from "@/lib/registrationConfirmation";
 import type { SelectedEmailProduct } from "@/lib/emailRecommendations";
 
 export const dynamic = "force-dynamic";
 
-function clearHandoffCookie(response: NextResponse): void {
+function isSecureRequest(request: NextRequest): boolean {
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+  if (forwardedProto) return forwardedProto === "https";
+  return request.nextUrl.protocol === "https:";
+}
+
+function clearHandoffCookies(
+  response: NextResponse,
+  request: NextRequest
+): void {
+  const secure = isSecureRequest(request);
   response.cookies.set(CONFIRMATION_HANDOFF_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure,
+    path: "/",
+    maxAge: 0,
+  });
+  response.cookies.set(CONFIRMATION_READY_COOKIE, "", {
+    httpOnly: false,
+    sameSite: "lax",
+    secure,
     path: "/",
     maxAge: 0,
   });
@@ -37,16 +58,17 @@ export async function GET(request: NextRequest) {
         coupons: [],
         products: [],
       });
-      empty.headers.set("Cache-Control", "no-store");
+      empty.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      clearHandoffCookies(empty, request);
       return empty;
     }
 
     const bundle = await getPostConfirmationOffersBundle({ token });
     const response = NextResponse.json(bundle);
-    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
 
     if (!bundle.shouldShow) {
-      clearHandoffCookie(response);
+      clearHandoffCookies(response, request);
     }
 
     return response;
@@ -56,7 +78,7 @@ export async function GET(request: NextRequest) {
       { shouldShow: false, coupons: [], products: [] },
       { status: 500 }
     );
-    res.headers.set("Cache-Control", "no-store");
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
     return res;
   }
 }
@@ -77,7 +99,8 @@ export async function POST(request: NextRequest) {
 
     if (!token) {
       const res = NextResponse.json({ success: false, acknowledged: false });
-      clearHandoffCookie(res);
+      res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      clearHandoffCookies(res, request);
       return res;
     }
 
@@ -136,8 +159,8 @@ export async function POST(request: NextRequest) {
       success: true,
       acknowledged: ack.acknowledged,
     });
-    response.headers.set("Cache-Control", "no-store");
-    clearHandoffCookie(response);
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    clearHandoffCookies(response, request);
     return response;
   } catch (error) {
     console.error("POST /api/coupons/confirmation-offers error:", error);
@@ -145,7 +168,8 @@ export async function POST(request: NextRequest) {
       { success: false, acknowledged: false },
       { status: 500 }
     );
-    clearHandoffCookie(res);
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    clearHandoffCookies(res, request);
     return res;
   }
 }

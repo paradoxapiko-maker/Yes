@@ -232,16 +232,21 @@ export function FooterLocaleBadge() {
       <button
         type="button"
         onClick={() => setModalOpen(true)}
-        className="inline-flex items-center gap-1.5 text-[#222222] hover:opacity-80 transition-opacity cursor-pointer"
+        className="shein-tap inline-flex items-center gap-2 rounded-full border border-[#dcdcdc] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#222222] hover:border-[#111111] hover:text-[#000000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 transition-colors cursor-pointer"
         aria-label={`${t.regionAndCurrency}: ${languageOption.countryName} (${currency})`}
       >
         <CountryFlag
           country={languageOption.countryCode}
           className="w-[18px] h-[12px]"
         />
-        <span className="underline">
+        <span>
           {languageOption.countryName} ({currency})
         </span>
+        <ChevronDown
+          className="w-3.5 h-3.5 text-[#666666]"
+          strokeWidth={1.9}
+          aria-hidden="true"
+        />
       </button>
 
       {modalOpen && (

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import {
   completeRegistrationConfirmation,
   CONFIRMATION_HANDOFF_COOKIE,
+  CONFIRMATION_READY_COOKIE,
 } from "@/lib/registrationConfirmation";
 import {
   getUserMarketingPreference,
@@ -21,6 +22,36 @@ function resolveSafeTargetPath(rawTarget: string | null): string {
 }
 
 /**
+ * Löser upp publikt origin (protokoll + värd) säkert även bakom reverse proxy / CDN
+ * så att cookies och query-parametrar bevaras utan extra domän- eller protokollhopp.
+ */
+function resolvePublicOrigin(request: NextRequest): string {
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const host = forwardedHost || request.headers.get("host")?.trim();
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+
+  if (host && /^[a-z0-9.-]+(?::\d+)?$/i.test(host)) {
+    const isLocal = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(
+      host
+    );
+    const proto =
+      forwardedProto === "http" || forwardedProto === "https"
+        ? forwardedProto
+        : isLocal
+          ? "http"
+          : "https";
+    return `${proto}://${host}`;
+  }
+  return request.nextUrl.origin;
+}
+
+/**
  * Slutför kundens registreringsbekräftelse när kunden klickar på länken i
  * bekräftelsemejlet och skickar kunden vidare till webbplatsen där kundens
  * aktuella, giltiga rabattkuponger och erbjudanden visas automatiskt (Temu-flöde).
@@ -29,10 +60,13 @@ export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token")?.trim() || "";
   const rawTo = request.nextUrl.searchParams.get("to");
   const targetPath = resolveSafeTargetPath(rawTo);
-  const origin = request.nextUrl.origin;
+  const origin = resolvePublicOrigin(request);
+  const isSecure = origin.startsWith("https://");
 
   if (!token) {
-    return NextResponse.redirect(new URL("/", origin), 302);
+    const emptyRes = NextResponse.redirect(new URL("/", origin), 302);
+    emptyRes.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    return emptyRes;
   }
 
   try {
@@ -44,7 +78,7 @@ export async function GET(request: NextRequest) {
         result.expired ? "expired" : "invalid"
       );
       const errRes = NextResponse.redirect(fallbackUrl, 302);
-      errRes.headers.set("Cache-Control", "no-store");
+      errRes.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
       return errRes;
     }
 
@@ -54,17 +88,24 @@ export async function GET(request: NextRequest) {
     destination.searchParams.set("confirm_token", record.token);
 
     const response = NextResponse.redirect(destination, 302);
-    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
 
-    const isProd = process.env.NODE_ENV === "production";
-
-    // Kortsiktig handoff-cookie som backup om webbläsaren/klienten navigerar om
+    // Kortsiktig handoff-cookie + klientläsbar signalcookie så erbjudandena alltid
+    // visas automatiskt på webbplatsen även om en mellanliggande omdirigering
+    // eller webbläsarflik skulle rensa query-parametrar.
     response.cookies.set(CONFIRMATION_HANDOFF_COOKIE, record.token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: isProd,
+      secure: isSecure,
       path: "/",
-      maxAge: 60 * 15, // 15 minuter
+      maxAge: 60 * 30, // 30 minuter
+    });
+    response.cookies.set(CONFIRMATION_READY_COOKIE, "1", {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: isSecure,
+      path: "/",
+      maxAge: 60 * 30, // 30 minuter
     });
 
     // Logga in kunden automatiskt om bekräftelsen gäller ett registrerat konto
@@ -86,7 +127,7 @@ export async function GET(request: NextRequest) {
         const sessionCookieOpts = {
           httpOnly: true,
           sameSite: "lax" as const,
-          secure: isProd,
+          secure: isSecure,
           path: "/",
           maxAge: 60 * 60 * 24 * 365,
         };
@@ -128,7 +169,7 @@ export async function GET(request: NextRequest) {
     console.error("GET /api/auth/confirm-registration error:", error);
     const fallbackUrl = new URL("/", origin);
     const res = NextResponse.redirect(fallbackUrl, 302);
-    res.headers.set("Cache-Control", "no-store");
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
     return res;
   }
 }

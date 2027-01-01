@@ -61,8 +61,10 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <NavigationProgress />
           <CouponUrlSync />
-          <PostConfirmationOffersExperience />
           <CustomerActivityTracker />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PostConfirmationOffersExperience />
         </Suspense>
         <Navbar />
         <div className="flex-1">{children}</div>

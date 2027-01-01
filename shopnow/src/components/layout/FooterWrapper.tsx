@@ -16,9 +16,19 @@ export default function FooterWrapper() {
   ) {
     return null;
   }
-  return (
-    <div className="hidden lg:block">
-      <Footer />
-    </div>
-  );
+
+  // Kategorisidorna renderar redan MobileSheinCategoryFooter under lg, så på
+  // dessa sidor visas globala Footer enbart på desktop (lg+) för att undvika dubblett.
+  const usesCategoryMobileFooter =
+    pathname === "/kategorier" || pathname === "/categories";
+
+  if (usesCategoryMobileFooter) {
+    return (
+      <div className="hidden lg:block">
+        <Footer />
+      </div>
+    );
+  }
+
+  return <Footer />;
 }

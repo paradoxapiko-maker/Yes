@@ -505,6 +505,7 @@ describe("Varied campaign visuals & Doxa/XML/API coupon sync", () => {
 describe("No Mastercard, Visa, or Swish in footers, coupons, or email layout", () => {
   const filesToCheck = [
     "components/layout/Footer.tsx",
+    "components/layout/FooterSocialIcons.tsx",
     "components/layout/MobileSheinCategoryFooter.tsx",
     "components/cart/CouponCodeBox.tsx",
     "components/cart/CouponUrlSync.tsx",
@@ -519,6 +520,66 @@ describe("No Mastercard, Visa, or Swish in footers, coupons, or email layout", (
       assert.doesNotMatch(content, /visa-icon|alt="Visa"|alt='Visa'/i);
     });
   }
+
+  it("verifies every internal footer link maps to a real App Router page and uses uniform established SVG icons", () => {
+    const footerFiles = [
+      "components/layout/Footer.tsx",
+      "components/layout/MobileSheinCategoryFooter.tsx",
+      "components/layout/FooterNewsletter.tsx",
+    ];
+    const discoveredHrefs = new Set();
+
+    for (const rel of footerFiles) {
+      const src = fs.readFileSync(path.resolve(SRC_ROOT, rel), "utf8");
+      for (const m of src.matchAll(/href:\s*"(\/[^"]*)"|href="(\/[^"]*)"/g)) {
+        const href = m[1] || m[2];
+        if (href) discoveredHrefs.add(href);
+      }
+      assert.doesNotMatch(src, /viewBox="0 0 44 44"/);
+      assert.doesNotMatch(src, /#141B34/);
+    }
+
+    assert.ok(
+      discoveredHrefs.size >= 14,
+      `Expected at least 14 distinct internal footer links, found ${discoveredHrefs.size}`
+    );
+
+    for (const href of discoveredHrefs) {
+      const cleanPath = href.replace(/^\//, "");
+      const directPage = cleanPath
+        ? path.resolve(SRC_ROOT, "app", cleanPath, "page.tsx")
+        : path.resolve(SRC_ROOT, "app/page.tsx");
+      const shopGroupPage = cleanPath
+        ? path.resolve(SRC_ROOT, "app/(shop)", cleanPath, "page.tsx")
+        : path.resolve(SRC_ROOT, "app/page.tsx");
+
+      assert.ok(
+        fs.existsSync(directPage) || fs.existsSync(shopGroupPage),
+        `Broken footer route: ${href} (checked ${directPage} and ${shopGroupPage})`
+      );
+    }
+
+    const socialSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/layout/FooterSocialIcons.tsx"),
+      "utf8"
+    );
+    assert.match(socialSrc, /viewBox="0 0 24 24"/);
+    assert.match(socialSrc, /fill="currentColor"/);
+    assert.match(socialSrc, /rel="noopener noreferrer"/);
+    for (const network of ["Facebook", "Instagram", "TikTok", "Snapchat", "Google"]) {
+      assert.ok(
+        socialSrc.includes(`"${network}"`),
+        `Expected ${network} in FooterSocialIcons.tsx`
+      );
+    }
+
+    const wrapperSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/layout/FooterWrapper.tsx"),
+      "utf8"
+    );
+    assert.match(wrapperSrc, /return <Footer \/>;/);
+    assert.match(wrapperSrc, /\/kategorier/);
+  });
 });
 
 describe("Email automation ordering & duplicate prevention", () => {
@@ -1713,6 +1774,191 @@ describe("Post-confirmation Temu-style website offers flow", () => {
     );
     assert.equal(expiredCheck.valid, false);
     assert.equal(expiredCheck.expired, true);
+  });
+
+  it("still returns valid confirmation offers even if coupon creation or history lookup encounters a transient DB error", async () => {
+    const tokenRows = new Map();
+    const mockDb = {
+      execute: async (input) => {
+        const sql = typeof input === "string" ? input : input.sql;
+        const args = typeof input === "string" ? [] : input.args ?? [];
+        const norm = sql.replace(/\s+/g, " ").trim();
+
+        if (/^PRAGMA table_info/i.test(norm)) {
+          return {
+            rows: [
+              { name: "valid_from" },
+              { name: "external_source" },
+              { name: "external_id" },
+              { name: "category_slug" },
+              { name: "category_label" },
+              { name: "restrict_to_category" },
+              { name: "allowed_product_ids_json" },
+              { name: "image_url" },
+              { name: "offer_url" },
+              { name: "min_order_sek" },
+              { name: "terms_text" },
+              { name: "visual_theme" },
+              { name: "synced_at" },
+            ],
+          };
+        }
+
+        if (/^INSERT INTO registration_confirmation_tokens/i.test(norm)) {
+          const [token, user_id, email, customer_name, source, expires_at, created_at] =
+            args;
+          tokenRows.set(token, {
+            token,
+            user_id,
+            email,
+            customer_name,
+            source,
+            confirmed_at: null,
+            offers_shown_at: null,
+            expires_at,
+            created_at,
+          });
+          return { rows: [], rowsAffected: 1 };
+        }
+
+        if (/^SELECT \* FROM registration_confirmation_tokens WHERE token = \?/i.test(norm)) {
+          const row = tokenRows.get(args[0]);
+          return { rows: row ? [{ ...row }] : [] };
+        }
+
+        if (/^UPDATE registration_confirmation_tokens SET confirmed_at = COALESCE/i.test(norm)) {
+          const [confirmedAt, token] = args;
+          const row = tokenRows.get(token);
+          if (row && !row.confirmed_at) row.confirmed_at = confirmedAt;
+          return { rows: [], rowsAffected: row ? 1 : 0 };
+        }
+
+        if (/^INSERT INTO discount_coupons/i.test(norm)) {
+          throw new Error("Simulated transient insert error");
+        }
+
+        if (/^SELECT .* FROM email_product_history/i.test(norm)) {
+          throw new Error("Simulated transient history error");
+        }
+
+        return { rows: [], rowsAffected: 0 };
+      },
+    };
+
+    const regConfirm = loadTsModule("lib/registrationConfirmation.ts", {
+      "@/lib/db": { db: mockDb },
+      "@/lib/catalog": { getProductsServer: async () => [] },
+    });
+
+    const tokenRec = await regConfirm.createRegistrationConfirmationToken({
+      userId: "u-resilient-1",
+      email: "resilient@example.com",
+      name: "Erik Holm",
+      source: "register",
+      nowMs: NOW_MS,
+    });
+
+    const bundle = await regConfirm.getPostConfirmationOffersBundle({
+      token: tokenRec.token,
+      nowMs: NOW_MS + 1000,
+    });
+
+    assert.equal(bundle.shouldShow, true);
+    assert.equal(bundle.coupons.length, 3);
+    assert.equal(bundle.coupons[0].discountPercent, 100);
+    assert.equal(bundle.coupons[0].mode, "unlockable");
+  });
+
+  it("verifies StrictMode-safe confirmation handoff, dual cookie fallback, and full Temu animation suite (mobile + desktop)", () => {
+    const confirmRoute = fs.readFileSync(
+      path.resolve(SRC_ROOT, "app/api/auth/confirm-registration/route.ts"),
+      "utf8"
+    );
+    assert.match(confirmRoute, /CONFIRMATION_HANDOFF_COOKIE/);
+    assert.match(confirmRoute, /CONFIRMATION_READY_COOKIE/);
+    assert.match(confirmRoute, /x-forwarded-host/);
+    assert.match(confirmRoute, /x-forwarded-proto/);
+
+    const offersApi = fs.readFileSync(
+      path.resolve(SRC_ROOT, "app/api/coupons/confirmation-offers/route.ts"),
+      "utf8"
+    );
+    assert.match(offersApi, /CONFIRMATION_HANDOFF_COOKIE/);
+    assert.match(offersApi, /CONFIRMATION_READY_COOKIE/);
+
+    const modalSrc = fs.readFileSync(
+      path.resolve(
+        SRC_ROOT,
+        "components/marketing/PostConfirmationOffersExperience.tsx"
+      ),
+      "utf8"
+    );
+    // StrictMode / Suspense-säker delad hämtning + cookie-signal + fördröjd visningsbekräftelse
+    assert.match(modalSrc, /inFlightBundleRequests/);
+    assert.match(modalSrc, /fetchConfirmationBundleOnce/);
+    assert.match(modalSrc, /noweste_confirm_ready/);
+    assert.match(modalSrc, /visibilityState/);
+
+    // Temu-inspirerade animationer: Coupon, Flash Sale, Motion UI, Micro-interactions & övergångar
+    for (const cls of [
+      "nw-coupon-stamp",
+      "nw-coupon-shimmer",
+      "nw-percent-pop",
+      "nw-confetti-particle",
+      "nw-check-pop",
+      "nw-flash-ribbon",
+      "nw-flash-dot",
+      "nw-flash-ring",
+      "nw-zap-pulse",
+      "nw-progress-shimmer",
+      "nw-price-drop-arrow",
+      "nw-sheet-enter",
+      "nw-sheet-exit",
+      "nw-backdrop-exit",
+      "nw-stagger-item",
+      "nw-aurora-orb",
+      "nw-cta-shine",
+      "shein-tap",
+      "shein-micro-pop",
+      "shein-badge-pop",
+    ]) {
+      assert.ok(
+        modalSrc.includes(cls),
+        `Expected Temu animation class '${cls}' in PostConfirmationOffersExperience.tsx`
+      );
+    }
+
+    // Mobil + dator responsivitet & aldrig exponera kr-avdrag eller kortlogotyper i UI
+    assert.match(modalSrc, /max-h-\[92dvh\]/);
+    assert.match(modalSrc, /grid-cols-2 sm:grid-cols-4/);
+    assert.doesNotMatch(modalSrc, /maxDeductionSek\s*\}\s*kr/i);
+    assert.doesNotMatch(modalSrc, /\b(?:Mastercard|Swish|Visa\s+kort|Visa\s+card)\b/i);
+
+    const cssSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "app/globals.css"),
+      "utf8"
+    );
+    for (const keyframe of [
+      "@keyframes nw-sheet-up",
+      "@keyframes nw-sheet-down-out",
+      "@keyframes nw-coupon-stamp-in",
+      "@keyframes nw-confetti-burst",
+      "@keyframes nw-flash-ribbon-flow",
+      "@keyframes nw-flash-ping",
+      "@keyframes nw-zap-flicker",
+    ]) {
+      assert.ok(
+        cssSrc.includes(keyframe),
+        `Expected CSS keyframe '${keyframe}' in globals.css`
+      );
+    }
+    const reducedSection = cssSrc.slice(
+      cssSrc.indexOf("prefers-reduced-motion: reduce")
+    );
+    assert.match(reducedSection, /\.nw-sheet-enter/);
+    assert.match(reducedSection, /\.nw-coupon-stamp/);
+    assert.match(reducedSection, /\.nw-confetti-particle/);
+    assert.match(reducedSection, /\.nw-flash-ribbon/);
   });
 });
 

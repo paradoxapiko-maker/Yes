@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { ChevronDown, Mail, MessageCircle, Smartphone } from "lucide-react";
 import { useLocale } from "@/store/localeStore";
 import type { UIStrings } from "@/lib/i18n";
 
@@ -151,12 +152,18 @@ function SubscribeRow({
 
   const isSubmitting = status === "submitting";
   const isErrorState = status === "error" || status === "duplicate";
+  const ChannelIcon =
+    channel === "email"
+      ? Mail
+      : channel === "sms"
+        ? Smartphone
+        : MessageCircle;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-2.5 lg:mt-5 first:mt-0">
-      <div className="flex h-9 w-full max-w-[600px]">
+    <form onSubmit={onSubmit} noValidate className="mt-3 first:mt-0">
+      <div className="flex h-[40px] w-full max-w-[560px]">
         {withCountry && (
-          <div className="relative flex items-center w-16 sm:w-20 shrink-0 border border-r-0 border-[#d6d6d6] lg:border-[#ccc] bg-white text-xs text-[#222]">
+          <div className="relative flex items-center w-[74px] sm:w-[84px] shrink-0 border border-r-0 border-[#d6d6d6] bg-white text-xs text-[#222222] transition-colors focus-within:border-[#111111]">
             <select
               aria-label="Landskod"
               value={countryDialCode}
@@ -168,7 +175,7 @@ function SubscribeRow({
                   setFeedback("");
                 }
               }}
-              className="w-full h-full appearance-none bg-transparent pl-1.5 sm:pl-2 pr-4 text-[11px] sm:text-xs text-[#222] outline-none cursor-pointer disabled:opacity-60"
+              className="w-full h-full appearance-none bg-transparent pl-2 pr-5 text-[11.5px] sm:text-xs font-medium text-[#222222] outline-none cursor-pointer disabled:opacity-60"
             >
               {COUNTRY_CODES.map((c) => (
                 <option key={c.code} value={c.dialCode}>
@@ -176,45 +183,48 @@ function SubscribeRow({
                 </option>
               ))}
             </select>
-            <svg
-              width="8"
-              height="5"
-              viewBox="0 0 8 5"
+            <ChevronDown
+              className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#555555]"
+              strokeWidth={1.9}
               aria-hidden="true"
-              className="pointer-events-none absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2"
-            >
-              <path d="M0 0h8L4 5z" fill="#222" />
-            </svg>
+            />
           </div>
         )}
-        <input
-          type={type}
-          inputMode={type === "tel" ? "tel" : "email"}
-          autoComplete={channel === "email" ? "email" : "tel-national"}
-          value={value}
-          disabled={isSubmitting}
-          onChange={(e) => {
-            setValue(e.target.value);
-            if (status !== "idle") {
-              setStatus("idle");
-              setFeedback("");
-            }
-          }}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          aria-invalid={isErrorState}
-          className="min-w-0 flex-1 h-full border border-[#d6d6d6] lg:border-[#ccc] bg-white px-2.5 sm:px-3 text-xs text-[#222] placeholder:text-[#999] lg:placeholder:text-[#bbb] outline-none focus:border-[#222] rounded-none disabled:bg-[#f7f7f7]"
-        />
+        <div className="relative flex min-w-0 flex-1 items-center border border-[#d6d6d6] bg-white transition-colors focus-within:border-[#111111]">
+          <ChannelIcon
+            className="pointer-events-none ml-2.5 sm:ml-3 w-[15px] h-[15px] shrink-0 text-[#888888]"
+            strokeWidth={1.7}
+            aria-hidden="true"
+          />
+          <input
+            type={type}
+            inputMode={type === "tel" ? "tel" : "email"}
+            autoComplete={channel === "email" ? "email" : "tel-national"}
+            value={value}
+            disabled={isSubmitting}
+            onChange={(e) => {
+              setValue(e.target.value);
+              if (status !== "idle") {
+                setStatus("idle");
+                setFeedback("");
+              }
+            }}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            aria-invalid={isErrorState}
+            className="min-w-0 flex-1 h-full bg-transparent px-2 sm:px-2.5 text-[12.5px] text-[#222222] placeholder:text-[#999999] outline-none rounded-none disabled:bg-[#f7f7f7]"
+          />
+        </div>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-[104px] sm:w-[144px] shrink-0 h-full bg-[#222222] lg:bg-black hover:bg-[#444] lg:hover:bg-[#666] disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs lg:text-sm font-bold uppercase lg:normal-case tracking-wide lg:tracking-normal transition-colors cursor-pointer"
+          className="shein-tap w-[108px] sm:w-[136px] shrink-0 h-full bg-[#111111] hover:bg-[#333333] disabled:opacity-60 disabled:cursor-not-allowed text-white text-[11.5px] sm:text-[12px] font-bold uppercase tracking-[0.07em] transition-colors cursor-pointer"
         >
           {isSubmitting ? t.newsletterSubmitting : t.subscribe}
         </button>
       </div>
       {isErrorState && feedback && (
-        <p role="alert" className="mt-1 text-xs text-[#d53333]">
+        <p role="alert" className="mt-1.5 text-[11.5px] text-[#d53333]">
           {feedback}
         </p>
       )}
@@ -222,7 +232,7 @@ function SubscribeRow({
         <p
           role="status"
           aria-live="polite"
-          className="mt-1 text-xs text-[#198055]"
+          className="mt-1.5 text-[11.5px] text-[#007d49]"
         >
           {feedback}
         </p>
@@ -235,15 +245,18 @@ export default function FooterNewsletter() {
   const { t } = useLocale();
   return (
     <div>
-      <h3 className="pb-2.5 lg:py-2.5 text-[11.5px] lg:text-xs font-bold uppercase tracking-[0.04em] lg:tracking-normal text-[#222]">
+      <h3 className="mb-3 text-[11.5px] font-bold uppercase tracking-[0.09em] text-[#111111]">
         {t.newsletterHeading}
       </h3>
       {ROWS.map((row) => (
         <SubscribeRow key={row.channel} {...row} />
       ))}
-      <p className="mt-3.5 lg:mt-6 max-w-[600px] text-[11px] lg:text-xs leading-[1.4] lg:leading-[1.35] text-[#767676] lg:text-[#666]">
+      <p className="mt-3.5 max-w-[560px] text-[11.5px] leading-[1.5] text-[#666666]">
         {t.newsletterDisclaimerPrefix}{" "}
-        <Link href="/privacy" className="text-[#2d68a8] hover:underline">
+        <Link
+          href="/privacy"
+          className="text-[#111111] underline underline-offset-2 hover:opacity-75 transition-opacity"
+        >
           {t.newsletterDisclaimerLink}
         </Link>
         .
