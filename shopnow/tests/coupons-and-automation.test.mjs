@@ -59,6 +59,7 @@ const commonMocks = {
 };
 
 const coupons = loadTsModule("lib/coupons.ts", commonMocks);
+const couponOffers = loadTsModule("lib/couponOffers.ts", commonMocks);
 const templates = loadTsModule("lib/emailTemplates.ts", commonMocks);
 const visuals = loadTsModule("lib/couponVisuals.ts", commonMocks);
 const sync = loadTsModule("lib/couponSync.ts", commonMocks);
@@ -66,37 +67,67 @@ const sync = loadTsModule("lib/couponSync.ts", commonMocks);
 const NOW_MS = Date.parse("2026-12-29T18:00:00.000Z");
 
 describe("Coupon tier rules & capped deductions", () => {
-  it("enforces exact capped deductions for 15%, 20%, 30%, and 40%", () => {
-    assert.equal(coupons.calculateCouponDeduction(15, 500), 2);
-    assert.equal(coupons.calculateCouponDeduction(20, 500), 3);
-    assert.equal(coupons.calculateCouponDeduction(30, 500), 4);
-    assert.equal(coupons.calculateCouponDeduction(40, 500), 6);
+  it("enforces exact internal SEK deductions across all 16 tiers (15% through 100%) without exposing kr labels", () => {
+    const expectedMap = [
+      [15, 1],
+      [20, 2],
+      [25, 3],
+      [30, 3],
+      [35, 3],
+      [40, 4],
+      [45, 4],
+      [50, 5],
+      [60, 6],
+      [65, 7],
+      [70, 8],
+      [75, 9],
+      [80, 10],
+      [85, 11],
+      [95, 12],
+      [100, 13],
+    ];
 
-    // Even on large orders, cap is strictly enforced
-    assert.equal(coupons.calculateCouponDeduction(40, 9999), 6);
-    assert.equal(coupons.calculateCouponDeduction(15, 100), 2);
+    assert.deepEqual(
+      [...coupons.COUPON_TIER_ORDER],
+      expectedMap.map(([pct]) => pct)
+    );
+
+    for (const [pct, expectedSek] of expectedMap) {
+      assert.equal(coupons.calculateCouponDeduction(pct, 500), expectedSek);
+      assert.equal(coupons.calculateCouponDeduction(pct, 9999), expectedSek);
+      assert.doesNotMatch(coupons.COUPON_TIERS[pct].badgeText, /\bkr\b/i);
+      assert.doesNotMatch(coupons.COUPON_TIERS[pct].deductionLabel, /\bkr\b/i);
+    }
+
+    // 55 % and upwards normalizes into ascending tiers all the way to 100 %
+    assert.equal(coupons.normalizeToCouponTier(55), 60);
+    assert.equal(coupons.normalizeToCouponTier(90), 95);
+    assert.equal(coupons.normalizeToCouponTier(100), 100);
 
     // Never deducts more than subtotal or negative
     assert.equal(coupons.calculateCouponDeduction(40, 3), 3);
+    assert.equal(coupons.calculateCouponDeduction(100, 5), 5);
     assert.equal(coupons.calculateCouponDeduction(15, 0), 0);
     assert.equal(coupons.calculateCouponDeduction(20, -50), 0);
   });
 
-  it("rotates cleanly through 15 -> 20 -> 30 -> 40 -> 15", () => {
+  it("rotates cleanly through all 16 official tiers from 15% up to 100% and back to 15%", () => {
     assert.equal(coupons.pickNextCouponTier(null), 15);
-    assert.equal(coupons.pickNextCouponTier(15), 20);
-    assert.equal(coupons.pickNextCouponTier(20), 30);
-    assert.equal(coupons.pickNextCouponTier(30), 40);
-    assert.equal(coupons.pickNextCouponTier(40), 15);
+    let current = coupons.pickNextCouponTier(null);
+    const visited = [current];
+    for (let i = 1; i < coupons.COUPON_TIER_ORDER.length; i++) {
+      current = coupons.pickNextCouponTier(current);
+      visited.push(current);
+    }
+    assert.deepEqual(visited, [...coupons.COUPON_TIER_ORDER]);
+    assert.equal(coupons.pickNextCouponTier(100), 15);
   });
 
-  it("uses 16-hour post-welcome delay and 16-hour recurring coupon campaign interval", () => {
-    assert.equal(coupons.COUPON_WELCOME_DELAY_HOURS, 16);
-    assert.equal(coupons.COUPON_WELCOME_DELAY_MINUTES, 16 * 60);
-    assert.equal(coupons.COUPON_WELCOME_DELAY_MS, 16 * 60 * 60 * 1000);
-    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_HOURS, 16);
-    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MINUTES, 16 * 60);
-    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MS, 16 * 60 * 60 * 1000);
+  it("uses 16-minute post-welcome delay and 16-minute recurring coupon campaign interval", () => {
+    assert.equal(coupons.COUPON_WELCOME_DELAY_MINUTES, 16);
+    assert.equal(coupons.COUPON_WELCOME_DELAY_MS, 16 * 60 * 1000);
+    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MINUTES, 16);
+    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MS, 16 * 60 * 1000);
   });
 });
 
@@ -105,7 +136,7 @@ describe("evaluateCouponRecord validation", () => {
     id: "cpn-1",
     code: "NW30-AB12C",
     discount_percent: 30,
-    max_deduction_sek: 4,
+    max_deduction_sek: 3,
     user_id: "user-1",
     email: "kund@noweste.com",
     campaign_id: "camp-1",
@@ -128,8 +159,8 @@ describe("evaluateCouponRecord validation", () => {
     assert.equal(res.valid, true);
     assert.equal(res.coupon.code, "NW30-AB12C");
     assert.equal(res.coupon.discountPercent, 30);
-    assert.equal(res.coupon.maxDeductionSek, 4);
-    assert.equal(res.coupon.deductedSek, 4);
+    assert.equal(res.coupon.maxDeductionSek, 3);
+    assert.equal(res.coupon.deductedSek, 3);
   });
 
   it("rejects expired, inactive, exhausted, and email-mismatched coupons", () => {
@@ -187,7 +218,7 @@ describe("evaluateCouponRecord validation", () => {
       { subtotalSek: 0, nowMs: NOW_MS, allowEmptyCartPreview: true }
     );
     assert.equal(emptyCartPreview.valid, true);
-    assert.equal(emptyCartPreview.coupon.deductedSek, 4);
+    assert.equal(emptyCartPreview.coupon.deductedSek, 3);
   });
 });
 
@@ -206,7 +237,7 @@ describe("Email templates: registration confirmation, welcome coupon, and 16h co
     },
   ];
 
-  it("renders registration_confirmation with Noweste logo, clean account summary, NO 'på väg' filler text, and no Mastercard/Visa/Swish", () => {
+  it("renders registration_confirmation with clean typographic Noweste header, NO extra top logo/icon, NO decorative icons, anti-clipping mobile/desktop layout, and no Mastercard/Visa/Swish", () => {
     const rendered = templates.renderAutomatedEmail({
       type: "registration_confirmation",
       customerName: "Sara Lind",
@@ -218,14 +249,42 @@ describe("Email templates: registration confirmation, welcome coupon, and 16h co
     });
 
     assert.match(rendered.subject, /Registreringsbekräftelse/);
-    assert.match(rendered.html, /noweste-logo\.png/);
+    assert.match(rendered.html, />NOWESTE<\/a>/);
+    // Ingen extra ikon/logotyp ovanför Noweste och inga onödiga bildikoner
+    assert.doesNotMatch(rendered.html, /<img\b/i);
+    assert.doesNotMatch(rendered.html, /noweste-logo\.png/);
+    assert.doesNotMatch(rendered.html, /email-icons/i);
+    assert.doesNotMatch(rendered.html, /&#128274;|&#8634;|&#10003;|✓|👋/);
     assert.match(rendered.html, /sara@example\.com/);
     assert.match(rendered.html, /Kontosammanfattning/);
     assert.match(rendered.html, /Aktivt medlemskonto/);
     assert.doesNotMatch(rendered.html, /på väg|Om en minut skickar vi/i);
-    assert.match(rendered.html, /LOGGA IN PÅ MITT KONTO/);
-    assert.match(rendered.html, /UTFORSKA NOWESTE/);
+    assert.match(rendered.html, /Logga in på mitt konto/);
+    assert.match(rendered.html, /Utforska Noweste/);
+    assert.match(rendered.html, /word-break:break-word/);
+    // Kompakt HTML långt under Gmails 102 KB-gräns så innehållet aldrig klipps av
+    assert.ok(Buffer.byteLength(rendered.html, "utf8") < 12_000);
     assert.doesNotMatch(rendered.html, /Mastercard|Visa|Swish/i);
+
+    // Med confirmationUrl ska knappen leda kunden via registreringsbekräftelsen till erbjudanden på webbplatsen
+    const withConfirmLink = templates.renderAutomatedEmail({
+      type: "registration_confirmation",
+      customerName: "Sara Lind",
+      customerEmail: "sara@example.com",
+      unsubscribeUrl: "https://noweste.com/account",
+      appUrl: "https://noweste.com",
+      confirmationUrl:
+        "https://noweste.com/api/auth/confirm-registration?token=tok-confirm-123",
+      welcomeOfferPending: true,
+      products: [],
+    });
+    assert.match(withConfirmLink.html, /Bekräfta registrering &amp; se erbjudanden/);
+    assert.match(
+      withConfirmLink.html,
+      /\/api\/auth\/confirm-registration\?token=tok-confirm-123/
+    );
+    assert.doesNotMatch(withConfirmLink.html, /<img\b/i);
+    assert.ok(Buffer.byteLength(withConfirmLink.html, "utf8") < 12_000);
   });
 
   it("renders welcome email with visual SHEIN coupon images, minimal copy, direct offer & cart links, and no Mastercard/Visa/Swish", () => {
@@ -265,11 +324,11 @@ describe("Email templates: registration confirmation, welcome coupon, and 16h co
     assert.match(rendered.html, /\/api\/coupons\/image\/START20-XY98Z/);
     assert.match(rendered.html, /\/api\/coupons\/go\/VALKOMMEN15-AB12C/);
     assert.match(rendered.html, /\/cart\?coupon=VALKOMMEN15-AB12C/);
-    assert.match(rendered.html, /15 %/);
-    assert.match(rendered.html, /−2 kr/);
+    assert.match(rendered.html, /15 % RABATT/);
+    assert.doesNotMatch(rendered.html, /−2 kr/);
     assert.match(rendered.html, /VALKOMMEN15-AB12C/);
-    assert.match(rendered.html, /20 %/);
-    assert.match(rendered.html, /−3 kr/);
+    assert.match(rendered.html, /20 % RABATT/);
+    assert.doesNotMatch(rendered.html, /−3 kr/);
     assert.match(rendered.html, /START20-XY98Z/);
     assert.match(rendered.html, /https:\/\/cdn\.example\.com\/sweater\.jpg/);
     assert.match(rendered.html, /stickad-troja-premium/);
@@ -279,15 +338,37 @@ describe("Email templates: registration confirmation, welcome coupon, and 16h co
     assert.doesNotMatch(rendered.html, /Så använder du din rabattkupong/i);
     assert.match(rendered.text, /VALKOMMEN15-AB12C/);
     assert.match(rendered.text, /START20-XY98Z/);
+    assert.doesNotMatch(rendered.text, /−2 kr|−3 kr/);
+    assert.match(rendered.html, /white-space:nowrap/);
     assert.doesNotMatch(rendered.html, /Mastercard|Visa|Swish/i);
   });
 
-  it("renders 16h coupon campaigns for all 4 tiers with dynamic coupon image, offer redirect, and direct cart link", () => {
+  it("never emits localhost URLs in coupon image or offer URLs for Gmail compatibility", () => {
+    const couponVisuals = loadTsModule("lib/couponVisuals", commonMocks);
+    const imgUrl = couponVisuals.buildCouponImageUrl("http://localhost:3000", {
+      code: "VALKOMMEN20-KTVF8",
+      discountPercent: 20,
+      maxDeductionSek: 3,
+    });
+    const offerUrl = couponVisuals.buildCouponOfferUrl(
+      "http://localhost:3000",
+      "VALKOMMEN20-KTVF8"
+    );
+    assert.doesNotMatch(imgUrl, /localhost|127\.0\.0\.1/);
+    assert.doesNotMatch(offerUrl, /localhost|127\.0\.0\.1/);
+    assert.match(imgUrl, /^https:\/\/.+\/api\/coupons\/image\/VALKOMMEN20-KTVF8/);
+  });
+
+  it("renders 16h coupon campaigns across percentage tiers (15% through 100%) showing ONLY percentage and NEVER SEK deduction", () => {
     const cases = [
-      { pct: 15, ded: 2 },
-      { pct: 20, ded: 3 },
-      { pct: 30, ded: 4 },
-      { pct: 40, ded: 6 },
+      { pct: 15, ded: 1 },
+      { pct: 20, ded: 2 },
+      { pct: 25, ded: 3 },
+      { pct: 40, ded: 4 },
+      { pct: 50, ded: 5 },
+      { pct: 75, ded: 9 },
+      { pct: 95, ded: 12 },
+      { pct: 100, ded: 13 },
     ];
 
     for (const { pct, ded } of cases) {
@@ -312,8 +393,10 @@ describe("Email templates: registration confirmation, welcome coupon, and 16h co
 
       assert.match(rendered.html, new RegExp(`/api/coupons/image/${code}`));
       assert.match(rendered.html, new RegExp(`/api/coupons/go/${code}`));
-      assert.match(rendered.html, new RegExp(`${pct} %`));
-      assert.match(rendered.html, new RegExp(`−${ded} kr`));
+      assert.match(rendered.html, new RegExp(`${pct} % RABATT`));
+      assert.doesNotMatch(rendered.html, new RegExp(`(−|-|–)\\s*${ded} kr`));
+      assert.doesNotMatch(rendered.subject, new RegExp(`(−|-|–)\\s*${ded} kr`));
+      assert.doesNotMatch(rendered.text, new RegExp(`(−|-|–)\\s*${ded} kr`));
       assert.match(rendered.html, new RegExp(code));
       assert.match(rendered.html, /\/cart\?coupon=/);
       assert.doesNotMatch(rendered.html, /Mastercard|Visa|Swish/i);
@@ -439,8 +522,13 @@ describe("No Mastercard, Visa, or Swish in footers, coupons, or email layout", (
 });
 
 describe("Email automation ordering & duplicate prevention", () => {
-  function createMockAutomationHarness({ failFirstSend = false } = {}) {
+  function createMockAutomationHarness({
+    failFirstSend = false,
+    seedCampaignCoupons = [],
+  } = {}) {
     const prefStore = new Map();
+    const dispatchStore = []; // simulates customer_coupon_dispatches with UNIQUE(email, offer_key)
+    const campaignCouponsStore = [...seedCampaignCoupons];
     const sentEmails = [];
     let sendCounter = 0;
 
@@ -464,8 +552,107 @@ describe("Email automation ordering & duplicate prevention", () => {
               { name: "has_real_discounts" },
               { name: "discount_fallback" },
               { name: "product_slugs_json" },
+              { name: "valid_from" },
+              { name: "external_source" },
+              { name: "external_id" },
+              { name: "category_slug" },
+              { name: "category_label" },
+              { name: "restrict_to_category" },
+              { name: "allowed_product_ids_json" },
+              { name: "image_url" },
+              { name: "offer_url" },
+              { name: "min_order_sek" },
+              { name: "terms_text" },
+              { name: "visual_theme" },
+              { name: "synced_at" },
             ],
           };
+        }
+
+        // customer_coupon_dispatches queries
+        if (/^SELECT offer_key, coupon_code, discount_percent FROM customer_coupon_dispatches/i.test(normalized)) {
+          const rows = dispatchStore.filter((d) => {
+            if (d.status !== "sending" && d.status !== "sent") return false;
+            if (args.length === 2) {
+              return d.user_id === args[0] || d.email === String(args[1]).toLowerCase();
+            }
+            return d.user_id === args[0] || d.email === String(args[0]).toLowerCase();
+          });
+          return { rows };
+        }
+
+        if (/^INSERT OR IGNORE INTO customer_coupon_dispatches/i.test(normalized)) {
+          const [
+            id,
+            user_id,
+            email,
+            offer_key,
+            coupon_id,
+            coupon_code,
+            discount_percent,
+            source,
+            campaign_id,
+            email_type,
+            dispatched_at,
+          ] = args;
+          const normEmail = String(email).toLowerCase();
+          const exists = dispatchStore.some(
+            (d) => d.email === normEmail && d.offer_key === offer_key
+          );
+          if (exists) {
+            return { rows: [], rowsAffected: 0 };
+          }
+          dispatchStore.push({
+            id,
+            user_id,
+            email: normEmail,
+            offer_key,
+            coupon_id,
+            coupon_code,
+            discount_percent,
+            source,
+            campaign_id,
+            email_type,
+            status: "sending",
+            dispatched_at,
+          });
+          return { rows: [], rowsAffected: 1 };
+        }
+
+        if (/^UPDATE customer_coupon_dispatches SET status = 'sent'/i.test(normalized)) {
+          const [couponId, couponCode, id] = args;
+          const row = dispatchStore.find((d) => d.id === id);
+          if (row) {
+            row.status = "sent";
+            if (couponId) row.coupon_id = couponId;
+            if (couponCode) row.coupon_code = couponCode;
+          }
+          return { rows: [], rowsAffected: row ? 1 : 0 };
+        }
+
+        if (/^DELETE FROM customer_coupon_dispatches WHERE id = \? AND status = 'sending'/i.test(normalized)) {
+          const [id] = args;
+          const idx = dispatchStore.findIndex(
+            (d) => d.id === id && d.status === "sending"
+          );
+          if (idx >= 0) {
+            dispatchStore.splice(idx, 1);
+            return { rows: [], rowsAffected: 1 };
+          }
+          return { rows: [], rowsAffected: 0 };
+        }
+
+        if (/^SELECT \* FROM discount_coupons WHERE is_active = 1 AND user_id IS NULL AND email IS NULL/i.test(normalized)) {
+          const [nowIso] = args;
+          const nowTs = Date.parse(String(nowIso));
+          const rows = campaignCouponsStore.filter(
+            (c) =>
+              c.is_active === 1 &&
+              c.used_count < c.max_uses &&
+              Date.parse(c.expires_at) > nowTs &&
+              (!c.valid_from || Date.parse(c.valid_from) <= nowTs)
+          );
+          return { rows };
         }
 
         if (/^SELECT \* FROM email_marketing_preferences WHERE user_id = \?/i.test(normalized)) {
@@ -526,6 +713,19 @@ describe("Email automation ordering & duplicate prevention", () => {
             return { rows: [], rowsAffected: 0 };
           }
           row.welcome_sent_at = ts;
+          row.updated_at = updatedAt;
+          return { rows: [], rowsAffected: 1 };
+        }
+
+        if (/^UPDATE email_marketing_preferences SET welcome_sent_at = \?, last_coupon_tier = \?, coupon_campaign_step = coupon_campaign_step \+ 1, updated_at = \? WHERE user_id = \? AND welcome_sent_at = \?/i.test(normalized)) {
+          const [effectiveTs, tier, updatedAt, userId, claimTs] = args;
+          const row = prefStore.get(userId);
+          if (!row || row.welcome_sent_at !== claimTs) {
+            return { rows: [], rowsAffected: 0 };
+          }
+          row.welcome_sent_at = effectiveTs;
+          row.last_coupon_tier = tier;
+          row.coupon_campaign_step = (row.coupon_campaign_step ?? 0) + 1;
           row.updated_at = updatedAt;
           return { rows: [], rowsAffected: 1 };
         }
@@ -605,7 +805,7 @@ describe("Email automation ordering & duplicate prevention", () => {
       getAppUrl: () => "https://noweste.com",
       getEmailFrom: () => "Noweste <noreply@noweste.com>",
       isEmailProviderConfigured: () => true,
-      sendRawEmail: async ({ to, subject, scheduledAt, tags }) => {
+      sendRawEmail: async ({ to, subject, html, text, scheduledAt, tags }) => {
         sendCounter += 1;
         // Yield briefly so concurrent invocations overlap realistically
         await new Promise((resolve) => setTimeout(resolve, 5));
@@ -617,13 +817,23 @@ describe("Email automation ordering & duplicate prevention", () => {
           : Array.isArray(tags) && tags.includes("welcome-offer-coupons")
             ? "welcome"
             : "coupon_campaign";
-        sentEmails.push({ to, subject, kind, scheduledAt: scheduledAt ?? null, tags: tags ?? [] });
+        sentEmails.push({
+          to,
+          subject,
+          html: html ?? "",
+          text: text ?? "",
+          kind,
+          scheduledAt: scheduledAt ?? null,
+          tags: tags ?? [],
+        });
         return { success: true, id: `msg-${sendCounter}`, scheduledAt };
       },
     };
 
     const mockBrevo = {
       getBrevoConfigStatus: () => ({ activeTransport: "brevo_api" }),
+      syncBrevoContact: async () => ({ synced: true }),
+      blacklistBrevoContact: async () => ({ synced: true }),
     };
 
     const mockRecommendations = {
@@ -684,7 +894,7 @@ describe("Email automation ordering & duplicate prevention", () => {
       "@/lib/catalog": { getProductsServer: async () => [] },
     });
 
-    return { marketing, prefStore, sentEmails };
+    return { marketing, prefStore, dispatchStore, campaignCouponsStore, sentEmails };
   }
 
   it("evaluateSixteenHourRecipientStage enforces welcome before 16h campaigns and 16h cooldown after welcome", () => {
@@ -736,13 +946,13 @@ describe("Email automation ordering & duplicate prevention", () => {
       "send_welcome"
     );
 
-    // 3. Welcome sent 15 hours ago -> must wait 16 hours before first recurring coupon campaign
+    // 3. Welcome sent 15 minutes ago -> must wait 16 minutes before first recurring coupon campaign
     assert.equal(
       evaluateSixteenHourRecipientStage(
         {
           consent_source: "register",
-          registration_confirmed_at: new Date(NOW_MS - 16 * 60 * 60 * 1000).toISOString(),
-          welcome_sent_at: new Date(NOW_MS - 15 * 60 * 60 * 1000).toISOString(),
+          registration_confirmed_at: new Date(NOW_MS - 16 * 60 * 1000).toISOString(),
+          welcome_sent_at: new Date(NOW_MS - 15 * 60 * 1000).toISOString(),
           last_coupon_email_at: null,
         },
         NOW_MS,
@@ -751,13 +961,13 @@ describe("Email automation ordering & duplicate prevention", () => {
       "cooldown"
     );
 
-    // 4. Welcome sent 16 hours ago -> eligible for first recurring coupon campaign
+    // 4. Welcome sent 16 minutes ago -> eligible for first recurring coupon campaign
     assert.equal(
       evaluateSixteenHourRecipientStage(
         {
           consent_source: "register",
-          registration_confirmed_at: new Date(NOW_MS - 17 * 60 * 60 * 1000).toISOString(),
-          welcome_sent_at: new Date(NOW_MS - 16 * 60 * 60 * 1000).toISOString(),
+          registration_confirmed_at: new Date(NOW_MS - 17 * 60 * 1000).toISOString(),
+          welcome_sent_at: new Date(NOW_MS - 16 * 60 * 1000).toISOString(),
           last_coupon_email_at: null,
         },
         NOW_MS,
@@ -766,14 +976,14 @@ describe("Email automation ordering & duplicate prevention", () => {
       "send_coupon_campaign"
     );
 
-    // 5. Existing user on coupon cycle waits 16 hours between campaigns
+    // 5. Existing user on coupon cycle waits 16 minutes between campaigns
     assert.equal(
       evaluateSixteenHourRecipientStage(
         {
           consent_source: "account",
           registration_confirmed_at: null,
           welcome_sent_at: null,
-          last_coupon_email_at: new Date(NOW_MS - 15 * 60 * 60 * 1000).toISOString(),
+          last_coupon_email_at: new Date(NOW_MS - 15 * 60 * 1000).toISOString(),
         },
         NOW_MS,
         false
@@ -786,7 +996,7 @@ describe("Email automation ordering & duplicate prevention", () => {
           consent_source: "account",
           registration_confirmed_at: null,
           welcome_sent_at: null,
-          last_coupon_email_at: new Date(NOW_MS - 16 * 60 * 60 * 1000).toISOString(),
+          last_coupon_email_at: new Date(NOW_MS - 16 * 60 * 1000).toISOString(),
         },
         NOW_MS,
         false
@@ -843,42 +1053,44 @@ describe("Email automation ordering & duplicate prevention", () => {
       ["registration_confirmation", "welcome"]
     );
 
-    // Pin welcome_sent_at to NOW_MS + 1m for deterministic 16-hour progression checks
-    const HOUR_MS = 60 * 60 * 1000;
-    const welcomeMs = NOW_MS + 60 * 1000;
+    // Pin welcome_sent_at to NOW_MS + 1m for deterministic 16-minute progression checks
+    const MIN_MS = 60 * 1000;
+    const welcomeMs = NOW_MS + MIN_MS;
     prefStore.get("u-1").welcome_sent_at = new Date(welcomeMs).toISOString();
 
-    // 15 hours after welcome: still in 16-hour cooldown -> no recurring coupon campaign yet
-    const cronTooEarly = await marketing.runSixteenHourCouponAutomation({
-      nowMs: welcomeMs + 15 * HOUR_MS,
+    // 15 minutes after welcome: still in 16-minute cooldown -> no recurring coupon campaign yet
+    const cronTooEarly = await marketing.runSixteenMinuteCouponAutomation({
+      nowMs: welcomeMs + 15 * MIN_MS,
     });
     assert.equal(cronTooEarly.sentCount, 0);
     assert.equal(sentEmails.length, 2);
 
-    // 16 hours after welcome: first recurring coupon campaign is sent
-    const firstCampaignMs = welcomeMs + 16 * HOUR_MS;
-    const cronAt16h = await marketing.runSixteenHourCouponAutomation({
+    // 16 minutes after welcome: first recurring coupon campaign is sent (next unsent offer: 85 %, never repeating 100 %!)
+    const firstCampaignMs = welcomeMs + 16 * MIN_MS;
+    const cronAt16m = await marketing.runSixteenMinuteCouponAutomation({
       nowMs: firstCampaignMs,
     });
-    assert.equal(cronAt16h.sentCount, 1);
-    assert.equal(cronAt16h.couponsCreated[0].discountPercent, 15);
+    assert.equal(cronAt16m.sentCount, 1);
+    assert.equal(cronAt16m.couponsCreated[0].discountPercent, 85);
+    assert.equal(cronAt16m.couponsCreated[0].offerKey, "offer-85");
     assert.deepEqual(
       sentEmails.map((e) => e.kind),
       ["registration_confirmation", "welcome", "coupon_campaign"]
     );
 
-    // 15 hours after first campaign: still in 16-hour cooldown -> no second campaign yet
-    const cronAt31h = await marketing.runSixteenHourCouponAutomation({
-      nowMs: firstCampaignMs + 15 * HOUR_MS,
+    // 15 minutes after first campaign: still in 16-minute cooldown -> no second campaign yet
+    const cronAt31m = await marketing.runSixteenMinuteCouponAutomation({
+      nowMs: firstCampaignMs + 15 * MIN_MS,
     });
-    assert.equal(cronAt31h.sentCount, 0);
+    assert.equal(cronAt31m.sentCount, 0);
 
-    // 16 hours after first campaign: second coupon campaign rotates to 20%
-    const cronAt32h = await marketing.runSixteenHourCouponAutomation({
-      nowMs: firstCampaignMs + 16 * HOUR_MS,
+    // 16 minutes after first campaign: second coupon campaign rotates to 70 % (never repeating 100 % or 85 %)
+    const cronAt32m = await marketing.runSixteenMinuteCouponAutomation({
+      nowMs: firstCampaignMs + 16 * MIN_MS,
     });
-    assert.equal(cronAt32h.sentCount, 1);
-    assert.equal(cronAt32h.couponsCreated[0].discountPercent, 20);
+    assert.equal(cronAt32m.sentCount, 1);
+    assert.equal(cronAt32m.couponsCreated[0].discountPercent, 70);
+    assert.equal(cronAt32m.couponsCreated[0].offerKey, "offer-70");
   });
 
   it("prevents duplicate confirmation, welcome, and 16h campaign emails under concurrent calls", async () => {
@@ -937,12 +1149,12 @@ describe("Email automation ordering & duplicate prevention", () => {
     ]);
     assert.equal(sentEmails.filter((e) => e.kind === "welcome").length, 1);
 
-    // Advance 16 hours after welcome and run two concurrent cron invocations -> only 1 sent
-    const t16h =
-      Date.parse(prefStore.get("u-2").welcome_sent_at) + 16 * 60 * 60 * 1000;
+    // Advance 16 minutes after welcome and run two concurrent invocations -> only 1 sent
+    const t16m =
+      Date.parse(prefStore.get("u-2").welcome_sent_at) + 16 * 60 * 1000;
     const [r1, r2] = await Promise.all([
-      marketing.runSixteenHourCouponAutomation({ nowMs: t16h }),
-      marketing.runSixteenHourCouponAutomation({ nowMs: t16h }),
+      marketing.runSixteenMinuteCouponAutomation({ nowMs: t16m }),
+      marketing.runSixteenMinuteCouponAutomation({ nowMs: t16m }),
     ]);
     assert.equal(r1.sentCount + r2.sentCount, 1);
     assert.equal(
@@ -951,10 +1163,11 @@ describe("Email automation ordering & duplicate prevention", () => {
     );
   });
 
-  it("schedules welcome offers & varied coupon images via Brevo exactly 1 minute after welcome email", async () => {
-    const { marketing, prefStore, sentEmails } = createMockAutomationHarness();
-    assert.equal(marketing.WELCOME_EMAIL_DELAY_MINUTES, 1);
-    assert.equal(marketing.WELCOME_EMAIL_DELAY_MS, 60 * 1000);
+  it("sends ONE active coupon (e.g. 100 %) immediately right after registration confirmation and never sends all coupons at once", async () => {
+    const { marketing, prefStore, dispatchStore, sentEmails } =
+      createMockAutomationHarness();
+    assert.equal(marketing.WELCOME_EMAIL_DELAY_MINUTES, 0);
+    assert.equal(marketing.WELCOME_EMAIL_DELAY_MS, 0);
 
     prefStore.set("u-3", {
       user_id: "u-3",
@@ -986,18 +1199,23 @@ describe("Email automation ordering & duplicate prevention", () => {
 
     assert.equal(seq.confirmation.sent, true);
     assert.equal(seq.welcome.sent, true);
-    assert.match(seq.welcome.couponCode, /^VALKOMMEN(15|20|30|40)-/);
-    assert.match(seq.welcome.bonusCouponCode, /^START(15|20|30|40)-/);
-    const expectedScheduledIso = new Date(
-      NOW_MS + marketing.WELCOME_EMAIL_DELAY_MS
-    ).toISOString();
-    assert.equal(seq.welcome.scheduledAt, expectedScheduledIso);
+    assert.equal(seq.welcome.discountPercent, 100);
+    assert.equal(seq.welcome.offerKey, "offer-100");
+    assert.match(seq.welcome.couponCode, /^VALKOMMEN100-/);
+    assert.equal(seq.welcome.scheduledAt, undefined);
 
     assert.equal(sentEmails.length, 2);
     assert.equal(sentEmails[0].kind, "registration_confirmation");
     assert.equal(sentEmails[0].scheduledAt, null);
     assert.equal(sentEmails[1].kind, "welcome");
-    assert.equal(sentEmails[1].scheduledAt, expectedScheduledIso);
+    assert.equal(sentEmails[1].scheduledAt, null);
+    assert.match(sentEmails[1].subject, /100 % RABATT/);
+    // Verifiera att ENBART EN kupong skickas i mejlet (aldrig flera samtidigt)
+    const imageMatches = sentEmails[1].html.match(/\/api\/coupons\/image\//g) ?? [];
+    assert.equal(imageMatches.length, 1);
+    assert.equal(dispatchStore.length, 1);
+    assert.equal(dispatchStore[0].offer_key, "offer-100");
+    assert.equal(dispatchStore[0].status, "sent");
 
     // Calling sequence a second time must not send any duplicate
     const secondRun = await marketing.runPostRegistrationEmailSequence({
@@ -1012,6 +1230,489 @@ describe("Email automation ordering & duplicate prevention", () => {
     assert.equal(secondRun.welcome.sent, false);
     assert.equal(secondRun.welcome.reason, "already_sent");
     assert.equal(sentEmails.length, 2);
+  });
+
+  it("dispatches each created coupon (all 16 tiers including 100 %) at most once per customer and stops instead of repeating", async () => {
+    const { marketing, prefStore, campaignCouponsStore, sentEmails } =
+      createMockAutomationHarness();
+
+    prefStore.set("u-all", {
+      user_id: "u-all",
+      email: "vip.kund@example.com",
+      customer_name: "VIP Kund",
+      marketing_opt_in: 1,
+      consent_source: "register",
+      consented_at: new Date(NOW_MS).toISOString(),
+      unsubscribed_at: null,
+      welcome_sent_at: null,
+      registration_confirmed_at: null,
+      last_login_email_at: null,
+      last_campaign_email_at: null,
+      last_coupon_email_at: null,
+      last_coupon_tier: null,
+      coupon_campaign_step: 0,
+      unsubscribe_token: "tok-all",
+      created_at: new Date(NOW_MS).toISOString(),
+      updated_at: new Date(NOW_MS).toISOString(),
+    });
+
+    const seq = await marketing.runPostRegistrationEmailSequence({
+      userId: "u-all",
+      email: "vip.kund@example.com",
+      name: "VIP Kund",
+      sendWelcome: true,
+      nowMs: NOW_MS,
+    });
+    assert.equal(seq.welcome.sent, true);
+
+    const receivedOfferKeys = [seq.welcome.offerKey];
+    const receivedTiers = [seq.welcome.discountPercent];
+
+    // Send the remaining 15 created offers one by one via forced automation runs
+    let currentMs = NOW_MS + 20 * 60 * 1000;
+    for (let i = 0; i < 15; i++) {
+      const res = await marketing.runSixteenMinuteCouponAutomation({
+        force: true,
+        nowMs: currentMs,
+      });
+      assert.equal(res.sentCount, 1);
+      assert.equal(res.couponsCreated.length, 1);
+      receivedOfferKeys.push(res.couponsCreated[0].offerKey);
+      receivedTiers.push(res.couponsCreated[0].discountPercent);
+      currentMs += 20 * 60 * 1000;
+    }
+
+    // All 16 official created offers were sent once each — ZERO duplicates!
+    assert.equal(new Set(receivedOfferKeys).size, 16);
+    assert.equal(new Set(receivedTiers).size, 16);
+    assert.ok(receivedTiers.includes(100));
+
+    // Next run: all created offers already sent -> MUST NOT repeat any coupon!
+    const exhaustedRun = await marketing.runSixteenMinuteCouponAutomation({
+      force: true,
+      nowMs: currentMs,
+    });
+    assert.equal(exhaustedRun.sentCount, 0);
+    assert.equal(exhaustedRun.skippedAllSentCount, 1);
+
+    // Adding a brand-new active DB campaign coupon with explicit conditions -> sent ONCE with exact terms!
+    campaignCouponsStore.push({
+      id: "cpn-special-100",
+      code: "EXKLUSIV100",
+      discount_percent: 100,
+      max_deduction_sek: 13,
+      user_id: null,
+      email: null,
+      campaign_id: null,
+      campaign_label: "EXKLUSIV 100 % KAMPANJ",
+      source: "doxa_sync",
+      expires_at: new Date(currentMs + 48 * 60 * 60 * 1000).toISOString(),
+      valid_from: new Date(currentMs - 60 * 1000).toISOString(),
+      max_uses: 500,
+      used_count: 0,
+      is_active: 1,
+      external_source: "doxa",
+      external_id: "doxa-vip-100",
+      category_slug: "hem-kok",
+      category_label: "Hem & Kök",
+      restrict_to_category: 1,
+      allowed_product_ids_json: null,
+      image_url: null,
+      offer_url: "/products?category=hem-kok",
+      min_order_sek: 250,
+      terms_text: "Gäller vid köp över 250 kr i Hem & Kök",
+      visual_theme: "amber_aurora",
+      synced_at: new Date(currentMs).toISOString(),
+      created_at: new Date(currentMs).toISOString(),
+      updated_at: new Date(currentMs).toISOString(),
+    });
+
+    const newOfferRun = await marketing.runSixteenMinuteCouponAutomation({
+      force: true,
+      nowMs: currentMs + 20 * 60 * 1000,
+    });
+    assert.equal(newOfferRun.sentCount, 1);
+    assert.equal(newOfferRun.couponsCreated[0].code, "EXKLUSIV100");
+    assert.equal(newOfferRun.couponsCreated[0].discountPercent, 100);
+    const lastEmail = sentEmails[sentEmails.length - 1];
+    assert.match(lastEmail.html, /EXKLUSIV100/);
+    assert.match(lastEmail.html, /100 % RABATT/);
+    assert.match(lastEmail.html, /Min\. ordervärde 250 kr/);
+    assert.match(lastEmail.html, /Gäller kategori: Hem &amp; Kök/);
+    assert.match(lastEmail.html, /Gäller vid köp över 250 kr i Hem &amp; Kök/);
+
+    // Running again MUST NOT repeat EXKLUSIV100
+    const repeatGuardRun = await marketing.runSixteenMinuteCouponAutomation({
+      force: true,
+      nowMs: currentMs + 40 * 60 * 1000,
+    });
+    assert.equal(repeatGuardRun.sentCount, 0);
+    assert.equal(repeatGuardRun.skippedAllSentCount, 1);
+  });
+
+  it("selectNextOfferForCustomer enforces valid_from, expires_at, is_active, and max_uses conditions", () => {
+    const expiredCoupon = {
+      id: "cpn-exp",
+      code: "OLD100",
+      discount_percent: 100,
+      max_deduction_sek: 13,
+      user_id: null,
+      email: null,
+      campaign_id: null,
+      campaign_label: "UTGÅNGEN",
+      source: "doxa_sync",
+      expires_at: new Date(NOW_MS - 1000).toISOString(),
+      valid_from: null,
+      max_uses: 100,
+      used_count: 0,
+      is_active: 1,
+      external_source: "doxa",
+      external_id: "exp-1",
+      category_slug: null,
+      category_label: null,
+      restrict_to_category: 0,
+      allowed_product_ids_json: null,
+      image_url: null,
+      offer_url: null,
+      min_order_sek: 0,
+      terms_text: null,
+      visual_theme: null,
+      synced_at: null,
+      created_at: new Date(NOW_MS).toISOString(),
+      updated_at: new Date(NOW_MS).toISOString(),
+    };
+    const futureCoupon = {
+      ...expiredCoupon,
+      id: "cpn-fut",
+      code: "FUTURE100",
+      external_id: "fut-1",
+      valid_from: new Date(NOW_MS + 3600_000).toISOString(),
+      expires_at: new Date(NOW_MS + 7200_000).toISOString(),
+    };
+
+    const chosen = couponOffers.selectNextOfferForCustomer({
+      customerEmail: "kund@example.com",
+      activeCampaignCoupons: [expiredCoupon, futureCoupon],
+      dispatchedOfferKeys: new Set(),
+      dispatchedCouponCodes: new Set(),
+      nowMs: NOW_MS,
+    });
+    assert.equal(chosen.kind, "catalog_offer");
+    assert.equal(chosen.offerKey, "offer-100");
+    assert.equal(chosen.offer.percent, 100);
+  });
+});
+
+describe("Post-confirmation Temu-style website offers flow", () => {
+  it("builds public HTTPS confirmation URLs, shows valid non-repeated coupons with exact terms, and suppresses repeat popups after acknowledgement", async () => {
+    const tokenRows = new Map();
+    const impressionRows = [];
+    const personalCoupons = [
+      {
+        id: "cpn-welc-100",
+        code: "VALKOMMEN100-AB12C",
+        discount_percent: 100,
+        max_deduction_sek: 13,
+        user_id: "u-confirm-1",
+        email: "sara@example.com",
+        campaign_id: "offer-100",
+        campaign_label: "VIP TOPPKUPONG · 100 % RABATT",
+        source: "welcome",
+        expires_at: new Date(NOW_MS + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        valid_from: new Date(NOW_MS - 1000).toISOString(),
+        max_uses: 1,
+        used_count: 0,
+        is_active: 1,
+        external_source: null,
+        external_id: null,
+        category_slug: null,
+        category_label: "Utvalda favoriter",
+        restrict_to_category: 0,
+        allowed_product_ids_json: null,
+        image_url: null,
+        offer_url: "/products?sale=true",
+        min_order_sek: 200,
+        terms_text: "Gäller 1 gång i kassan",
+        visual_theme: "amber_aurora",
+        synced_at: null,
+        created_at: new Date(NOW_MS).toISOString(),
+        updated_at: new Date(NOW_MS).toISOString(),
+      },
+      {
+        // Utgången kupong får aldrig visas
+        id: "cpn-expired-50",
+        code: "OLD50-EXPIRED",
+        discount_percent: 50,
+        max_deduction_sek: 5,
+        user_id: "u-confirm-1",
+        email: "sara@example.com",
+        campaign_id: "offer-50",
+        campaign_label: "UTGÅNGEN 50 %",
+        source: "welcome",
+        expires_at: new Date(NOW_MS - 60_000).toISOString(),
+        valid_from: null,
+        max_uses: 1,
+        used_count: 0,
+        is_active: 1,
+        external_source: null,
+        external_id: null,
+        category_slug: null,
+        category_label: null,
+        restrict_to_category: 0,
+        allowed_product_ids_json: null,
+        image_url: null,
+        offer_url: "/products",
+        min_order_sek: 0,
+        terms_text: null,
+        visual_theme: "coral_flash",
+        synced_at: null,
+        created_at: new Date(NOW_MS - 120_000).toISOString(),
+        updated_at: new Date(NOW_MS - 120_000).toISOString(),
+      },
+    ];
+    const recordedHistory = [];
+
+    const mockDb = {
+      execute: async (input) => {
+        const sql = typeof input === "string" ? input : input.sql;
+        const args = typeof input === "string" ? [] : input.args ?? [];
+        const norm = sql.replace(/\s+/g, " ").trim();
+
+        if (/^PRAGMA table_info/i.test(norm)) {
+          return {
+            rows: [
+              { name: "valid_from" },
+              { name: "external_source" },
+              { name: "external_id" },
+              { name: "category_slug" },
+              { name: "category_label" },
+              { name: "restrict_to_category" },
+              { name: "allowed_product_ids_json" },
+              { name: "image_url" },
+              { name: "offer_url" },
+              { name: "min_order_sek" },
+              { name: "terms_text" },
+              { name: "visual_theme" },
+              { name: "synced_at" },
+            ],
+          };
+        }
+
+        if (/^INSERT INTO registration_confirmation_tokens/i.test(norm)) {
+          const [token, user_id, email, customer_name, source, expires_at, created_at] =
+            args;
+          tokenRows.set(token, {
+            token,
+            user_id,
+            email,
+            customer_name,
+            source,
+            confirmed_at: null,
+            offers_shown_at: null,
+            expires_at,
+            created_at,
+          });
+          return { rows: [], rowsAffected: 1 };
+        }
+
+        if (/^SELECT \* FROM registration_confirmation_tokens WHERE token = \?/i.test(norm)) {
+          const row = tokenRows.get(args[0]);
+          return { rows: row ? [{ ...row }] : [] };
+        }
+
+        if (/^UPDATE registration_confirmation_tokens SET confirmed_at = COALESCE/i.test(norm)) {
+          const [confirmedAt, token] = args;
+          const row = tokenRows.get(token);
+          if (row && !row.confirmed_at) row.confirmed_at = confirmedAt;
+          return { rows: [], rowsAffected: row ? 1 : 0 };
+        }
+
+        if (/^UPDATE registration_confirmation_tokens SET offers_shown_at = COALESCE/i.test(norm)) {
+          const [shownAt, confirmedAt, token] = args;
+          const row = tokenRows.get(token);
+          if (row) {
+            if (!row.offers_shown_at) row.offers_shown_at = shownAt;
+            if (!row.confirmed_at) row.confirmed_at = confirmedAt;
+          }
+          return { rows: [], rowsAffected: row ? 1 : 0 };
+        }
+
+        if (/^SELECT offer_key, coupon_code FROM customer_offer_impressions/i.test(norm)) {
+          const rows = impressionRows.filter(
+            (r) => r.user_id === args[0] || r.email === args[1] || r.email === args[0]
+          );
+          return { rows };
+        }
+
+        if (/^INSERT OR IGNORE INTO customer_offer_impressions/i.test(norm)) {
+          const [id, user_id, email, offer_key, coupon_code, discount_percent, shown_at] =
+            args;
+          const dup = impressionRows.some(
+            (r) => r.email === email && r.offer_key === offer_key
+          );
+          if (!dup) {
+            impressionRows.push({
+              id,
+              user_id,
+              email,
+              offer_key,
+              coupon_code,
+              discount_percent,
+              shown_at,
+            });
+            return { rows: [], rowsAffected: 1 };
+          }
+          return { rows: [], rowsAffected: 0 };
+        }
+
+        if (/^SELECT \* FROM discount_coupons WHERE is_active = 1 AND \(user_id = \? OR lower\(email\) = \?\)/i.test(norm)) {
+          const nowTs = Date.parse(String(args[2]));
+          const rows = personalCoupons.filter(
+            (c) =>
+              c.is_active === 1 &&
+              Date.parse(c.expires_at) > nowTs &&
+              (!c.valid_from || Date.parse(c.valid_from) <= nowTs)
+          );
+          return { rows };
+        }
+
+        if (/^INSERT INTO email_product_history/i.test(norm)) {
+          recordedHistory.push(args);
+          return { rows: [], rowsAffected: 1 };
+        }
+
+        return { rows: [], rowsAffected: 0 };
+      },
+    };
+
+    const sampleCatalog = [
+      "Klänningar",
+      "Skor",
+      "Hem & Kök",
+      "Elektronik",
+      "Sport",
+      "Smycken",
+    ].map((catName, idx) => ({
+      id: `prod-${idx + 1}`,
+      name: `${catName} Favorit ${idx + 1}`,
+      slug: `fav-${idx + 1}`,
+      description: null,
+      price: 299 + idx * 50,
+      compare_price: null,
+      stock: 10,
+      is_active: 1,
+      is_featured: 1,
+      category_id: `cat-${idx + 1}`,
+      parent_product_id: null,
+      color: null,
+      size: null,
+      created_at: "2026-12-25T10:00:00.000Z",
+      updated_at: "2026-12-25T10:00:00.000Z",
+      images: [
+        {
+          id: `img-${idx + 1}`,
+          product_id: `prod-${idx + 1}`,
+          url: `https://cdn.example.com/prod-${idx + 1}.jpg`,
+          alt: catName,
+          sort_order: 0,
+        },
+      ],
+      category: {
+        id: `cat-${idx + 1}`,
+        name: catName,
+        slug: catName.toLowerCase().replace(/[^a-z]+/g, "-"),
+        description: null,
+        image: null,
+        icon: null,
+        is_active: 1,
+        sort_order: 0,
+        created_at: "",
+      },
+    }));
+
+    const regConfirm = loadTsModule("lib/registrationConfirmation.ts", {
+      "@/lib/db": { db: mockDb },
+      "@/lib/catalog": { getProductsServer: async () => sampleCatalog },
+      "@/lib/couponSync": {
+        syncCouponsFromExternalSources: async () => ({
+          syncedAt: new Date(NOW_MS).toISOString(),
+          totalFetched: 0,
+          totalCreated: 0,
+          totalUpdated: 0,
+          totalDeactivated: 0,
+          sources: [],
+        }),
+      },
+    });
+
+    const tokenRec = await regConfirm.createRegistrationConfirmationToken({
+      userId: "u-confirm-1",
+      email: "sara@example.com",
+      name: "Sara Lind",
+      source: "register",
+      nowMs: NOW_MS,
+    });
+    const confirmUrl = regConfirm.buildRegistrationConfirmationUrl(
+      "http://localhost:3000",
+      tokenRec.token
+    );
+    assert.doesNotMatch(confirmUrl, /localhost|127\.0\.0\.1/);
+    assert.match(
+      confirmUrl,
+      new RegExp(`/api/auth/confirm-registration\\?token=${tokenRec.token}`)
+    );
+
+    // 1. Första besöket efter klick på bekräftelselänken -> ska visa aktuella giltiga kuponger & produkter
+    const firstBundle = await regConfirm.getPostConfirmationOffersBundle({
+      token: tokenRec.token,
+      nowMs: NOW_MS + 1000,
+    });
+    assert.equal(firstBundle.shouldShow, true);
+    assert.equal(firstBundle.coupons.length, 3);
+    assert.equal(firstBundle.coupons[0].code, "VALKOMMEN100-AB12C");
+    assert.equal(firstBundle.coupons[0].discountPercent, 100);
+    assert.equal(firstBundle.coupons[0].mode, "ready");
+    assert.match(firstBundle.coupons[0].termsText, /Min\. ordervärde 200 kr/);
+    // Utgången kupong får aldrig inkluderas
+    assert.equal(
+      firstBundle.coupons.some((c) => c.code === "OLD50-EXPIRED"),
+      false
+    );
+    // Samtliga visade kuponger har unika offerKeys & unika rabattprocent
+    assert.equal(new Set(firstBundle.coupons.map((c) => c.offerKey)).size, 3);
+    assert.equal(firstBundle.products.length, 4);
+
+    // 2. Bekräfta att modalen har visats -> sparar impressions och produkt-historik
+    const ack = await regConfirm.acknowledgePostConfirmationOffersShown({
+      token: tokenRec.token,
+      shownOffers: firstBundle.coupons.map((c) => ({
+        offerKey: c.offerKey,
+        couponCode: c.code || null,
+        discountPercent: c.discountPercent,
+      })),
+      shownProducts: firstBundle.products,
+      nowMs: NOW_MS + 2000,
+    });
+    assert.equal(ack.acknowledged, true);
+    assert.equal(impressionRows.length, 3);
+    assert.equal(recordedHistory.length, 4);
+
+    // 3. Omladdning eller nytt klick på samma bekräftelselänk -> ska INTE visa samma rabattkuponger igen
+    const secondBundle = await regConfirm.getPostConfirmationOffersBundle({
+      token: tokenRec.token,
+      nowMs: NOW_MS + 5000,
+    });
+    assert.equal(secondBundle.shouldShow, false);
+    assert.equal(secondBundle.reason, "already_shown");
+    assert.equal(secondBundle.coupons.length, 0);
+
+    // 4. Utgången token avvisas säkert
+    const expiredCheck = await regConfirm.completeRegistrationConfirmation(
+      tokenRec.token,
+      NOW_MS + 30 * 24 * 60 * 60 * 1000
+    );
+    assert.equal(expiredCheck.valid, false);
+    assert.equal(expiredCheck.expired, true);
   });
 });
 

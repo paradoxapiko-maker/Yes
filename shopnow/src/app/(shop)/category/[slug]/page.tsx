@@ -14,7 +14,37 @@ import { toCompactProductCard } from "@/lib/productProjection";
 import type { Category } from "@/types";
 import type { ProductCardSection } from "@/lib/productCardBadge";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
+
+const STRIP_THUMBS_TTL_MS = 5 * 60 * 1000;
+const globalForStripThumbs = globalThis as typeof globalThis & {
+  __categoryStripThumbsCache?: Map<
+    string,
+    { data: Record<string, string[]>; expiresAt: number }
+  >;
+};
+
+function getStripThumbsCache() {
+  if (!globalForStripThumbs.__categoryStripThumbsCache) {
+    globalForStripThumbs.__categoryStripThumbsCache = new Map();
+  }
+  return globalForStripThumbs.__categoryStripThumbsCache;
+}
+
+function readFreshStripThumbnails(slug: string): Record<string, string[]> | null {
+  const entry = getStripThumbsCache().get(slug);
+  if (entry && entry.expiresAt > Date.now()) {
+    return entry.data;
+  }
+  return null;
+}
+
+function writeStripThumbnails(slug: string, data: Record<string, string[]>): void {
+  getStripThumbsCache().set(slug, {
+    data,
+    expiresAt: Date.now() + STRIP_THUMBS_TTL_MS,
+  });
+}
 
 const VIRTUAL_SPECIAL_SLUGS: Record<
   string,
@@ -45,6 +75,11 @@ export default async function CategoryPage({
   const special = VIRTUAL_SPECIAL_SLUGS[slug.toLowerCase()];
 
   const mobileGroup = findCategoryGroupForSlug(slug);
+  const cachedStrip =
+    mobileGroup && mobileGroup.subcategories.length > 1
+      ? readFreshStripThumbnails(mobileGroup.slug)
+      : null;
+
   const [categories, rawProducts, fullCatalogForThumbs] = await Promise.all([
     getCategoriesServer().catch(() => []),
     special
@@ -57,37 +92,44 @@ export default async function CategoryPage({
           categorySlug: slug,
           subCategorySlug: sub || null,
         }).catch(() => []),
-    mobileGroup && mobileGroup.subcategories.length > 1
+    mobileGroup && mobileGroup.subcategories.length > 1 && !cachedStrip
       ? getProductsServer().catch(() => [])
       : Promise.resolve([]),
   ]);
 
   const circleDef = getCircleCategoryBySlug(slug);
 
-  // Pre-compute accurate, deduplicated subcategory circle thumbnails on the server
-  const initialStripThumbnails: Record<string, string[]> = {};
+  // Pre-compute accurate, deduplicated subcategory circle thumbnails on the server (cached 5 min)
+  let initialStripThumbnails: Record<string, string[]> = {};
   if (mobileGroup && mobileGroup.subcategories.length > 1) {
-    const thumbPool =
-      fullCatalogForThumbs.length > 0 ? fullCatalogForThumbs : rawProducts;
-    const usedUrls = new Set<string>();
-    const usedIds = new Set<string>();
-    initialStripThumbnails.__all__ = pickThumbnailCandidatesForCategorySlug(
-      thumbPool,
-      mobileGroup.slug,
-      undefined,
-      usedUrls,
-      usedIds,
-      4
-    );
-    for (const item of mobileGroup.subcategories) {
-      initialStripThumbnails[item.id] = pickThumbnailCandidatesForCategorySlug(
+    if (cachedStrip) {
+      initialStripThumbnails = cachedStrip;
+    } else {
+      const thumbPool =
+        fullCatalogForThumbs.length > 0 ? fullCatalogForThumbs : rawProducts;
+      const usedUrls = new Set<string>();
+      const usedIds = new Set<string>();
+      initialStripThumbnails.__all__ = pickThumbnailCandidatesForCategorySlug(
         thumbPool,
-        item.matchSlug,
-        item.parentSlug,
+        mobileGroup.slug,
+        undefined,
         usedUrls,
         usedIds,
         4
       );
+      for (const item of mobileGroup.subcategories) {
+        initialStripThumbnails[item.id] = pickThumbnailCandidatesForCategorySlug(
+          thumbPool,
+          item.matchSlug,
+          item.parentSlug,
+          usedUrls,
+          usedIds,
+          4
+        );
+      }
+      if (thumbPool.length > 0) {
+        writeStripThumbnails(mobileGroup.slug, initialStripThumbnails);
+      }
     }
   }
   const virtualCategory: Category | null = special

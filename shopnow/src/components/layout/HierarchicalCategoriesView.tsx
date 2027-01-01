@@ -519,9 +519,9 @@ export default function HierarchicalCategoriesView({
                               src={img}
                               alt={prod.name}
                               fill
+                              loading="lazy"
                               sizes="200px"
                               className="object-cover group-hover:scale-105 transition-transform duration-300"
-                              unoptimized
                             />
                           ) : (
                             <span className="absolute inset-0 flex items-center justify-center">

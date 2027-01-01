@@ -11,6 +11,11 @@ import {
   renderNowesteEmailLayout,
 } from "@/lib/emailLayout";
 
+import {
+  getFormattedSenderAddress,
+  getSenderEmail,
+} from "@/lib/marketingConfig";
+
 export const DEFAULT_EMAIL_FROM = "Noweste <noreply@noweste.com>";
 export const DEFAULT_SENDER_EMAIL = "noreply@noweste.com";
 
@@ -20,24 +25,37 @@ const resend = process.env.RESEND_API_KEY
   : null;
 
 /**
- * Returnerar avsändaradressen för samtliga e-postutskick (noreply@noweste.com).
- * Ersätter gamla platshållare (yourdomain.com / shopnow.se) automatiskt.
+ * Returnerar avsändaradressen för samtliga e-postutskick från miljövariabler
+ * (standard: Noweste <noreply@noweste.com>).
  */
 export function getEmailFrom(): string {
-  const configured = process.env.EMAIL_FROM?.trim();
-  if (
-    !configured ||
-    configured.includes("yourdomain.com") ||
-    configured.includes("shopnow.se")
-  ) {
-    return DEFAULT_EMAIL_FROM;
-  }
-  return configured;
+  return getFormattedSenderAddress();
 }
 
+export function getEmailSenderAddress(): string {
+  return getSenderEmail();
+}
+
+export const DEFAULT_PUBLIC_APP_URL = "https://nu75-shopnow.vercel.app";
+
+function isLocalhostUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+    url.trim()
+  );
+}
+
+/**
+ * Returnerar publik HTTPS-bas-URL för e-postlänkar och bilder.
+ * Filtrerar alltid bort localhost/127.0.0.1 så att e-postklienter (t.ex. Gmail)
+ * alltid kan ladda kupongbilder och länkar även när mejl skickas från lokal miljö.
+ */
 export function getAppUrl(): string {
+  const emailPublic = process.env.EMAIL_PUBLIC_URL?.trim();
+  if (emailPublic && !isLocalhostUrl(emailPublic)) {
+    return emailPublic.replace(/\/+$/, "");
+  }
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (configured && !configured.includes("localhost")) {
+  if (configured && !isLocalhostUrl(configured)) {
     return configured.replace(/\/+$/, "");
   }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
@@ -46,7 +64,7 @@ export function getAppUrl(): string {
       ""
     );
   }
-  return (configured || "https://nu75-shopnow.vercel.app").replace(/\/+$/, "");
+  return DEFAULT_PUBLIC_APP_URL;
 }
 
 export function isEmailProviderConfigured(): boolean {

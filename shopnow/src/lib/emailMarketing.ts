@@ -7,9 +7,27 @@ import {
   sendRawEmail,
 } from "@/lib/email";
 import {
+  blacklistBrevoContact,
   getBrevoConfigStatus,
+  syncBrevoContact,
   type BrevoTransportMethod,
 } from "@/lib/brevoNewsletter";
+import {
+  getDailyGlobalMarketingCap,
+  getDefaultWelcomeCouponTier,
+  getMarketingConfigSummary,
+  getMaxMarketingPerCustomerPerDay,
+  getWelcomeDelayMinutes,
+  isMarketingAutomationEnabled,
+} from "@/lib/marketingConfig";
+import {
+  clearAbandonedCartSnapshot,
+  getAbandonedCartCandidates,
+  getCustomerInterestProfile,
+  getCustomerSegmentCounts,
+  markAbandonedCartReminded,
+  type CustomerInterestProfile,
+} from "@/lib/customerPersonalization";
 import {
   renderAutomatedEmail,
   type AutomatedEmailType,
@@ -17,23 +35,35 @@ import {
   type EmailProductCard,
 } from "@/lib/emailTemplates";
 import {
-  COUPON_AUTOMATION_INTERVAL_MS,
   COUPON_TIERS,
-  COUPON_WELCOME_DELAY_MS,
   createDiscountCoupon,
+  deactivateExpiredCoupons,
   ensureCouponTables,
-  getActiveSyncedCoupons,
+  getActiveCampaignCoupons,
+  getConfiguredCouponIntervalMs,
+  getCustomerDispatchedCouponHistory,
+  getPendingPersonalCouponsForCustomer,
   getRecentCoupons,
-  pickNextCouponTier,
+  isValidCouponTier,
+  markCustomerCouponDispatchSent,
+  releaseCustomerCouponDispatch,
+  reserveCustomerCouponDispatch,
   type CouponTierPercent,
   type DiscountCouponRecord,
 } from "@/lib/coupons";
+import {
+  CREATED_COUPON_OFFERS,
+  selectNextOfferForCustomer,
+} from "@/lib/couponOffers";
 import { syncCouponsFromExternalSources } from "@/lib/couponSync";
 import {
+  getCouponCampaignProfileByTheme,
   pickCouponShowcaseImage,
-  pickVariedCouponProfile,
-  pickVariedWelcomeOfferSet,
 } from "@/lib/couponVisuals";
+import {
+  buildRegistrationConfirmationUrl,
+  createRegistrationConfirmationToken,
+} from "@/lib/registrationConfirmation";
 import {
   ensureEmailProductHistoryTable,
   fetchEligibleEmailCatalog,
@@ -48,10 +78,30 @@ import {
 } from "@/lib/emailRecommendations";
 
 const LOGIN_EMAIL_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // Max 1 medlemsmejl per 7 dagar vid inloggning
-export const WELCOME_EMAIL_DELAY_MINUTES = 1;
-export const WELCOME_EMAIL_DELAY_SECONDS = 60;
-export const WELCOME_EMAIL_DELAY_MS = WELCOME_EMAIL_DELAY_MINUTES * 60 * 1000; // Exakt 1 minut efter välkomstmejlet
+export const WELCOME_EMAIL_DELAY_MINUTES = 0;
+export const WELCOME_EMAIL_DELAY_SECONDS = 0;
+export const WELCOME_EMAIL_DELAY_MS = 0; // Skickas automatiskt direkt efter registreringsbekräftelsen
 const EMAIL_MARKETING_SCHEMA_VERSION = 4;
+
+function parseAllowedProductIdsJson(raw?: string | null): string[] | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return undefined;
+    const ids = parsed.map((id) => String(id).trim()).filter(Boolean);
+    return ids.length > 0 ? ids : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function stableSeedFromString(value: string): number {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
 
 function toEmailCouponOffer(record: DiscountCouponRecord): EmailCouponOffer {
   return {
@@ -61,6 +111,8 @@ function toEmailCouponOffer(record: DiscountCouponRecord): EmailCouponOffer {
     expiresAt: record.expires_at,
     campaignLabel: record.campaign_label,
     categoryLabel: record.category_label,
+    categorySlug: record.category_slug,
+    restrictToCategory: record.restrict_to_category === 1,
     imageUrl: record.image_url,
     offerUrl: record.offer_url,
     visualTheme: record.visual_theme,
@@ -414,9 +466,20 @@ export async function setUserMarketingConsent(params: {
     sql: `SELECT * FROM email_marketing_preferences WHERE user_id = ? LIMIT 1`,
     args: [params.userId],
   });
-  return mapPreferenceRow(
+  const mapped = mapPreferenceRow(
     updated.rows[0] as unknown as Record<string, unknown>
   );
+
+  // Synka samtyckesstatus till Brevo Contacts i bakgrunden (får aldrig blockera)
+  void syncBrevoContact({
+    email: mapped.email,
+    name: mapped.customer_name,
+    segment: mapped.marketing_opt_in === 1 ? "new_customers" : "unsubscribed",
+    marketingOptIn: mapped.marketing_opt_in === 1,
+    consentedAt: mapped.consented_at,
+  }).catch(() => {});
+
+  return mapped;
 }
 
 /**
@@ -480,22 +543,49 @@ export async function unsubscribeByToken(
     args: [now, now, clean],
   });
 
-  return { success: true, email: String(found.rows[0].email ?? "") };
+  const unsubEmail = String(found.rows[0].email ?? "");
+  if (unsubEmail) {
+    // Synka omedelbar avregistrering till Brevo Contacts blacklist
+    void blacklistBrevoContact(unsubEmail).catch(() => {});
+  }
+
+  return { success: true, email: unsubEmail };
 }
 
 async function buildSelectionForEmail(params: {
   type: AutomatedEmailType;
   recipientKey: string;
+  additionalRecipientKeys?: readonly string[];
+  userId?: string | null;
+  email?: string | null;
   desiredCount: number;
   promoCode?: string;
   discountBadge?: string;
   preferVariationIndex?: number;
   excludeProductIds?: ReadonlySet<string>;
+  couponCategorySlug?: string | null;
+  allowedProductIds?: readonly string[];
+  customerInterest?: CustomerInterestProfile;
+  catalog?: Awaited<ReturnType<typeof fetchEligibleEmailCatalog>>;
+  popularCounts?: Awaited<ReturnType<typeof getPopularProductOrderCounts>>;
+  nowMs?: number;
 }): Promise<SelectRecommendationsResult> {
-  const [catalog, popularCounts, history] = await Promise.all([
-    fetchEligibleEmailCatalog(400),
-    getPopularProductOrderCounts(),
-    loadEmailHistorySnapshot(params.recipientKey),
+  const [catalog, popularCounts, history, interest] = await Promise.all([
+    params.catalog ? Promise.resolve(params.catalog) : fetchEligibleEmailCatalog(400),
+    params.popularCounts
+      ? Promise.resolve(params.popularCounts)
+      : getPopularProductOrderCounts(),
+    loadEmailHistorySnapshot(params.recipientKey, params.nowMs, {
+      additionalRecipientKeys: params.additionalRecipientKeys,
+    }),
+    params.customerInterest
+      ? Promise.resolve(params.customerInterest)
+      : params.recipientKey !== "__global__" && (params.userId || params.email)
+        ? getCustomerInterestProfile({
+            userId: params.userId,
+            email: params.email,
+          }).catch(() => undefined)
+        : Promise.resolve(undefined),
   ]);
 
   return selectEmailRecommendations({
@@ -503,12 +593,190 @@ async function buildSelectionForEmail(params: {
     catalog,
     popularCounts,
     history,
+    customerInterest: interest,
     desiredCount: params.desiredCount,
     promoCode: params.promoCode,
     discountBadge: params.discountBadge,
     preferVariationIndex: params.preferVariationIndex,
     excludeProductIds: params.excludeProductIds,
+    couponCategorySlug: params.couponCategorySlug,
+    allowedProductIds: params.allowedProductIds,
+    nowMs: params.nowMs,
   });
+}
+
+type PreparedCustomerCouponResult =
+  | {
+      status: "ready";
+      coupon: DiscountCouponRecord;
+      offerKey: string;
+      dispatchId: string;
+      allowedProductIds?: string[];
+      offerTitle?: string;
+      offerSubtitle?: string;
+    }
+  | { status: "all_sent" }
+  | { status: "already_dispatched" };
+
+/**
+ * Väljer och reserverar EXAKT EN (1) aktuell, giltig och tidigare ej skickad
+ * rabattkupong för kunden — aldrig alla kuponger samtidigt och aldrig samma
+ * rabattkupong upprepade gånger till samma kund.
+ */
+async function prepareNextCouponForCustomer(params: {
+  userId?: string | null;
+  email: string;
+  emailType: "welcome" | "coupon_campaign";
+  campaignId?: string | null;
+  catalog: Awaited<ReturnType<typeof fetchEligibleEmailCatalog>>;
+  activeCampaignCoupons?: readonly DiscountCouponRecord[];
+  preferredTierPercent?: CouponTierPercent | null;
+  codePrefix: string;
+  validHoursMode: "welcome" | "campaign";
+  seedIndex?: number;
+  nowMs: number;
+}): Promise<PreparedCustomerCouponResult> {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const [dispatchedHistory, customerPendingCoupons, activeCampaignCoupons] =
+    await Promise.all([
+      getCustomerDispatchedCouponHistory({
+        userId: params.userId,
+        email: normalizedEmail,
+      }),
+      getPendingPersonalCouponsForCustomer({
+        userId: params.userId,
+        email: normalizedEmail,
+        nowMs: params.nowMs,
+      }),
+      params.activeCampaignCoupons
+        ? Promise.resolve([...params.activeCampaignCoupons])
+        : getActiveCampaignCoupons(params.nowMs, 30),
+    ]);
+
+  const triedOfferKeys = new Set<string>(dispatchedHistory.offerKeys);
+  const triedCouponCodes = new Set<string>(dispatchedHistory.couponCodes);
+  const triedTiers = new Set<number>(dispatchedHistory.tiers);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = selectNextOfferForCustomer({
+      customerEmail: normalizedEmail,
+      customerPendingCoupons,
+      activeCampaignCoupons,
+      dispatchedOfferKeys: triedOfferKeys,
+      dispatchedCouponCodes: triedCouponCodes,
+      dispatchedTiers: triedTiers,
+      preferredTierPercent: params.preferredTierPercent,
+      nowMs: params.nowMs,
+    });
+
+    if (!candidate) {
+      return { status: "all_sent" };
+    }
+
+    if (candidate.kind === "existing_coupon") {
+      const existing = candidate.coupon;
+      const reservation = await reserveCustomerCouponDispatch({
+        userId: params.userId,
+        email: normalizedEmail,
+        offerKey: candidate.offerKey,
+        couponId: existing.id,
+        couponCode: existing.code,
+        discountPercent: existing.discount_percent,
+        source: existing.source,
+        campaignId: params.campaignId ?? existing.campaign_id,
+        emailType: params.emailType,
+        nowMs: params.nowMs,
+      });
+
+      if (!reservation.reserved || !reservation.dispatchId) {
+        triedOfferKeys.add(candidate.offerKey);
+        triedCouponCodes.add(existing.code.toUpperCase());
+        continue;
+      }
+
+      return {
+        status: "ready",
+        coupon: existing,
+        offerKey: candidate.offerKey,
+        dispatchId: reservation.dispatchId,
+        allowedProductIds: parseAllowedProductIdsJson(
+          existing.allowed_product_ids_json
+        ),
+      };
+    }
+
+    const offer = candidate.offer;
+    const profile = getCouponCampaignProfileByTheme(offer.visualTheme);
+    const showcaseImageUrl = pickCouponShowcaseImage({
+      catalog: params.catalog,
+      profile,
+      seedIndex: params.seedIndex,
+    });
+    const validHours =
+      params.validHoursMode === "welcome"
+        ? offer.validHoursWelcome
+        : offer.validHoursCampaign;
+
+    const placeholderCode = `PENDING-${offer.percent}-${crypto
+      .randomUUID()
+      .slice(0, 6)
+      .toUpperCase()}`;
+    const reservation = await reserveCustomerCouponDispatch({
+      userId: params.userId,
+      email: normalizedEmail,
+      offerKey: offer.offerKey,
+      couponCode: placeholderCode,
+      discountPercent: offer.percent,
+      source: params.emailType === "welcome" ? "welcome" : "automation_16h",
+      campaignId: params.campaignId ?? offer.offerKey,
+      emailType: params.emailType,
+      nowMs: params.nowMs,
+    });
+
+    if (!reservation.reserved || !reservation.dispatchId) {
+      triedOfferKeys.add(offer.offerKey);
+      triedTiers.add(offer.percent);
+      continue;
+    }
+
+    try {
+      const coupon = await createDiscountCoupon({
+        tierPercent: offer.percent,
+        userId: params.userId,
+        email: normalizedEmail,
+        campaignId: offer.offerKey,
+        campaignLabel: offer.campaignLabel,
+        source: params.emailType === "welcome" ? "welcome" : "automation_16h",
+        validHours,
+        maxUses: 1,
+        codePrefix: params.codePrefix,
+        categorySlug: offer.categorySlug,
+        categoryLabel: offer.categoryLabel,
+        restrictToCategory: offer.restrictToCategory,
+        preventDuplicate: true,
+        imageUrl: showcaseImageUrl,
+        offerUrl: offer.offerUrl,
+        minOrderSek: offer.minOrderSek,
+        termsText: offer.termsText,
+        visualTheme: offer.visualTheme,
+        nowMs: params.nowMs,
+      });
+
+      return {
+        status: "ready",
+        coupon,
+        offerKey: offer.offerKey,
+        dispatchId: reservation.dispatchId,
+        offerTitle: offer.title,
+        offerSubtitle: offer.subtitle,
+      };
+    } catch (createErr) {
+      await releaseCustomerCouponDispatch(reservation.dispatchId);
+      throw createErr;
+    }
+  }
+
+  return { status: "already_dispatched" };
 }
 
 function toEmailCardsFromSelection(
@@ -665,6 +933,23 @@ export async function sendRegistrationConfirmationEmail(params: {
     const welcomeOfferPending =
       params.welcomeOfferPending ??
       Boolean(pref && pref.marketing_opt_in === 1 && !pref.unsubscribed_at);
+
+    let confirmationUrl: string | undefined;
+    try {
+      const confirmToken = await createRegistrationConfirmationToken({
+        userId: params.userId,
+        email: targetEmail,
+        name: params.name ?? pref?.customer_name,
+        source: "register",
+      });
+      confirmationUrl = buildRegistrationConfirmationUrl(
+        appUrl,
+        confirmToken.token
+      );
+    } catch (tokenErr) {
+      console.error("createRegistrationConfirmationToken failed:", tokenErr);
+    }
+
     const rendered = renderAutomatedEmail({
       type: "registration_confirmation",
       customerName: params.name ?? pref?.customer_name,
@@ -672,6 +957,7 @@ export async function sendRegistrationConfirmationEmail(params: {
       unsubscribeUrl: `${appUrl}/account`,
       appUrl,
       welcomeOfferPending,
+      confirmationUrl,
       products: [],
     });
 
@@ -724,19 +1010,24 @@ export async function sendRegistrationConfirmationEmail(params: {
 }
 
 /**
- * Automatiskt erbjudande- och rabattkupongmejl 1 minut efter registreringsbekräftelsen —
- * skickas ENDAST om kunden är registrerad och har godkänt marknadsföring.
- * För nyregistrerade kunder (`consent_source = 'register'`) krävs att
- * registreringsbekräftelsen redan har skickats så ordningen alltid hålls.
- * Atomisk reservation via `welcome_sent_at` förhindrar dubbla utskick.
- * Schemaläggs automatiskt via Brevos `scheduledAt` (1 minut efter registrering) och
- * inkluderar personliga rabattkuponger (15 % välkomstkupong + 20 % snabbstartskupong)
- * samt utvalda produktrekommendationer.
+ * Automatiskt utskick av den aktuella rabattkupongen direkt efter att kunden
+ * bekräftat sin registrering — skickas ENDAST om kunden är registrerad och har
+ * godkänt marknadsföring.
+ *
+ * - För nyregistrerade kunder (`consent_source = 'register'`) krävs att
+ *   registreringsbekräftelsen redan har skickats så ordningen alltid hålls.
+ * - Skickar EXAKT EN (1) aktuell rabattkupong enligt angivna villkor och
+ *   rabattprocent (exempelvis 100 %) — aldrig alla skapade kuponger samtidigt.
+ * - Atomisk reservation via `welcome_sent_at` samt `customer_coupon_dispatches`
+ *   förhindrar dubbla utskick och säkerställer att samma kupong aldrig skickas
+ *   upprepade gånger till samma kund.
+ * - Inkluderar varierande, relevanta produktrekommendationer.
  */
 export async function sendWelcomeEmailIfConsented(params: {
   userId: string;
   email: string;
   name?: string | null;
+  preferredTierPercent?: CouponTierPercent | null;
   scheduledAt?: string;
   delayMs?: number;
   nowMs?: number;
@@ -744,11 +1035,13 @@ export async function sendWelcomeEmailIfConsented(params: {
   sent: boolean;
   reason?: string;
   couponCode?: string;
-  bonusCouponCode?: string;
+  discountPercent?: CouponTierPercent;
+  offerKey?: string;
   scheduledAt?: string;
 }> {
   let claimedTimestamp: string | null = null;
   let claimedUserId: string | null = null;
+  let reservedDispatchId: string | null = null;
   try {
     const pref = await getUserMarketingPreference({ userId: params.userId });
     if (!pref || pref.marketing_opt_in !== 1 || pref.unsubscribed_at) {
@@ -780,74 +1073,68 @@ export async function sendWelcomeEmailIfConsented(params: {
     claimedTimestamp = claimIso;
     claimedUserId = pref.user_id;
 
-    const [catalog, syncedCoupons] = await Promise.all([
-      fetchEligibleEmailCatalog(200).catch(() => []),
+    const [catalog, popularCounts, activeCampaignCoupons] = await Promise.all([
+      fetchEligibleEmailCatalog(400).catch(() => []),
+      getPopularProductOrderCounts().catch(() => new Map<string, number>()),
       syncCouponsFromExternalSources({ nowMs })
-        .then(() => getActiveSyncedCoupons(nowMs, 4))
+        .then(() => getActiveCampaignCoupons(nowMs, 30))
         .catch(() => []),
     ]);
 
-    const offerSet = pickVariedWelcomeOfferSet(pref.user_id);
-    const primaryImageUrl = pickCouponShowcaseImage({
-      catalog,
-      profile: offerSet.primaryProfile,
-    });
-    const usedImages = new Set<string>(primaryImageUrl ? [primaryImageUrl] : []);
-    const bonusImageUrl = pickCouponShowcaseImage({
-      catalog,
-      profile: offerSet.bonusProfile,
-      excludeUrls: usedImages,
-    });
+    const envTier = getDefaultWelcomeCouponTier();
+    const resolvedPreferredTier: CouponTierPercent | null =
+      params.preferredTierPercent ??
+      (envTier !== null && isValidCouponTier(envTier) ? envTier : null);
 
-    const welcomeCoupon = await createDiscountCoupon({
-      tierPercent: offerSet.primaryTier,
+    const userSeed = stableSeedFromString(pref.user_id || pref.email);
+    const prepared = await prepareNextCouponForCustomer({
       userId: pref.user_id,
       email: pref.email,
-      campaignLabel: `${offerSet.primaryProfile.kickerLabel} · ${offerSet.primaryTier} %`,
-      source: "welcome",
-      validHours: 168,
-      maxUses: 1,
+      emailType: "welcome",
+      catalog,
+      activeCampaignCoupons,
+      preferredTierPercent: resolvedPreferredTier,
       codePrefix: "VALKOMMEN",
-      categorySlug: offerSet.primaryProfile.categorySlug,
-      categoryLabel: offerSet.primaryProfile.categoryLabel,
-      imageUrl: primaryImageUrl,
-      offerUrl: offerSet.primaryProfile.offerPath,
-      visualTheme: offerSet.primaryProfile.theme,
+      validHoursMode: "welcome",
+      seedIndex: userSeed,
       nowMs,
     });
 
-    const syncedBonus = syncedCoupons.find(
-      (c) =>
-        c.code !== welcomeCoupon.code &&
-        c.discount_percent !== welcomeCoupon.discount_percent
-    );
+    if (prepared.status !== "ready") {
+      await db.execute({
+        sql: `
+          UPDATE email_marketing_preferences
+          SET welcome_sent_at = NULL, updated_at = ?
+          WHERE user_id = ? AND welcome_sent_at = ?
+        `,
+        args: [new Date().toISOString(), claimedUserId, claimedTimestamp],
+      });
+      return {
+        sent: false,
+        reason:
+          prepared.status === "all_sent"
+            ? "all_coupons_already_sent"
+            : "already_dispatched",
+      };
+    }
 
-    const bonusCoupon =
-      syncedBonus ??
-      (await createDiscountCoupon({
-        tierPercent: offerSet.bonusTier,
-        userId: pref.user_id,
-        email: pref.email,
-        campaignLabel: `${offerSet.bonusProfile.kickerLabel} · ${offerSet.bonusTier} %`,
-        source: "welcome",
-        validHours: 48,
-        maxUses: 1,
-        codePrefix: "START",
-        categorySlug: offerSet.bonusProfile.categorySlug,
-        categoryLabel: offerSet.bonusProfile.categoryLabel,
-        imageUrl: bonusImageUrl,
-        offerUrl: offerSet.bonusProfile.offerPath,
-        visualTheme: offerSet.bonusProfile.theme,
-        nowMs,
-      }));
-
+    reservedDispatchId = prepared.dispatchId;
+    const welcomeCoupon = prepared.coupon;
     const couponOffer = toEmailCouponOffer(welcomeCoupon);
-    const bonusCouponOffer = toEmailCouponOffer(bonusCoupon);
 
     const selection = await buildSelectionForEmail({
       type: "welcome",
       recipientKey: pref.user_id,
+      additionalRecipientKeys: ["__global__"],
+      userId: pref.user_id,
+      email: pref.email,
       desiredCount: 4,
+      preferVariationIndex: (userSeed % 12) + 1,
+      couponCategorySlug: welcomeCoupon.category_slug,
+      allowedProductIds: prepared.allowedProductIds,
+      catalog,
+      popularCounts,
+      nowMs,
     });
     const unsubscribeUrl = buildUnsubscribeUrl(pref.unsubscribe_token);
     const rendered = renderAutomatedEmail(
@@ -859,7 +1146,6 @@ export async function sendWelcomeEmailIfConsented(params: {
         unsubscribeUrl,
         appUrl: getAppUrl(),
         couponOffer,
-        bonusCouponOffer,
       })
     );
 
@@ -895,35 +1181,72 @@ export async function sendWelcomeEmailIfConsented(params: {
     });
 
     if (result.success) {
-      await recordEmailProductHistory({
-        recipientKey: pref.user_id,
-        theme: selection.resolvedTheme,
-        layoutVariant: selection.layoutVariant,
-        copyVariant: selection.copyVariant.key,
-        products: selection.products,
-        promoCode: welcomeCoupon.code,
-      });
-    } else if (claimedTimestamp && claimedUserId) {
-      await db.execute({
-        sql: `
-          UPDATE email_marketing_preferences
-          SET welcome_sent_at = NULL, updated_at = ?
-          WHERE user_id = ? AND welcome_sent_at = ?
-        `,
-        args: [new Date().toISOString(), claimedUserId, claimedTimestamp],
-      });
+      const effectiveWelcomeSentIso =
+        result.scheduledAt ?? resolvedScheduledAt ?? claimIso;
+      const tasks: Promise<unknown>[] = [
+        markCustomerCouponDispatchSent(prepared.dispatchId, {
+          couponId: welcomeCoupon.id,
+          couponCode: welcomeCoupon.code,
+        }),
+        recordEmailProductHistory({
+          recipientKey: pref.user_id,
+          theme: selection.resolvedTheme,
+          layoutVariant: selection.layoutVariant,
+          copyVariant: selection.copyVariant.key,
+          products: selection.products,
+          promoCode: welcomeCoupon.code,
+        }),
+        db.execute({
+          sql: `
+            UPDATE email_marketing_preferences
+            SET welcome_sent_at = ?,
+                last_coupon_tier = ?,
+                coupon_campaign_step = coupon_campaign_step + 1,
+                updated_at = ?
+            WHERE user_id = ? AND welcome_sent_at = ?
+          `,
+          args: [
+            effectiveWelcomeSentIso,
+            welcomeCoupon.discount_percent,
+            new Date().toISOString(),
+            pref.user_id,
+            claimIso,
+          ],
+        }),
+      ];
+      await Promise.all(tasks);
+    } else {
+      if (reservedDispatchId) {
+        await releaseCustomerCouponDispatch(reservedDispatchId);
+      }
+      if (claimedTimestamp && claimedUserId) {
+        await db.execute({
+          sql: `
+            UPDATE email_marketing_preferences
+            SET welcome_sent_at = NULL, updated_at = ?
+            WHERE user_id = ? AND welcome_sent_at = ?
+          `,
+          args: [new Date().toISOString(), claimedUserId, claimedTimestamp],
+        });
+      }
     }
 
     return {
       sent: result.success,
       reason: result.error,
       couponCode: result.success ? welcomeCoupon.code : undefined,
-      bonusCouponCode: result.success ? bonusCoupon.code : undefined,
+      discountPercent: result.success
+        ? welcomeCoupon.discount_percent
+        : undefined,
+      offerKey: result.success ? prepared.offerKey : undefined,
       scheduledAt: result.success
         ? result.scheduledAt ?? resolvedScheduledAt
         : undefined,
     };
   } catch (error) {
+    if (reservedDispatchId) {
+      await releaseCustomerCouponDispatch(reservedDispatchId).catch(() => {});
+    }
     if (claimedTimestamp && claimedUserId) {
       await db
         .execute({
@@ -944,14 +1267,16 @@ export async function sendWelcomeEmailIfConsented(params: {
 /**
  * Kör hela utskickssekvensen efter registrering i strikt ordning:
  * 1. Registreringsbekräftelse (skickas omedelbart)
- * 2. Välkomsterbjudande med rabattkuponger (schemaläggs automatiskt via Brevo
- *    exakt 1 minut efter registreringsbekräftelsen vid samtycke)
+ * 2. Den aktuella rabattkupongen skickas automatiskt direkt efter att kunden
+ *    har bekräftat sin registrering (en kupong åt gången, med varierande
+ *    produktrekommendationer, vid godkänt samtycke)
  */
 export async function runPostRegistrationEmailSequence(params: {
   userId: string;
   email: string;
   name?: string | null;
   sendWelcome: boolean;
+  preferredTierPercent?: CouponTierPercent | null;
   welcomeDelayMs?: number;
   nowMs?: number;
 }): Promise<{
@@ -960,7 +1285,8 @@ export async function runPostRegistrationEmailSequence(params: {
     sent: boolean;
     reason?: string;
     couponCode?: string;
-    bonusCouponCode?: string;
+    discountPercent?: CouponTierPercent;
+    offerKey?: string;
     scheduledAt?: string;
   } | null;
 }> {
@@ -983,12 +1309,13 @@ export async function runPostRegistrationEmailSequence(params: {
     Number.isFinite(params.welcomeDelayMs) &&
     params.welcomeDelayMs >= 0
       ? params.welcomeDelayMs
-      : WELCOME_EMAIL_DELAY_MS;
+      : getWelcomeDelayMinutes() * 60 * 1000;
 
   const welcome = await sendWelcomeEmailIfConsented({
     userId: params.userId,
     email: params.email,
     name: params.name,
+    preferredTierPercent: params.preferredTierPercent,
     delayMs,
     nowMs: params.nowMs,
   });
@@ -1251,21 +1578,35 @@ export async function sendOrderRecommendationsIfEligible(
       return { sent: false, skipped: true, reason: "already_processed" };
     }
 
-    // Respektera uttrycklig avregistrering
+    // Rensa eventuell övergiven varukorg eftersom kunden nu slutfört köpet
+    if (params.userId?.trim()) {
+      void clearAbandonedCartSnapshot(params.userId.trim()).catch(() => {});
+    }
+
+    // GDPR: skicka endast marknadsföringsrekommendationer om kunden har giltigt
+    // samtycke och inte har avregistrerat sig
+    const pref = await getUserMarketingPreference({
+      userId: params.userId,
+      email: normalizedEmail,
+    });
     const unsubscribed = await isCustomerExplicitlyUnsubscribed({
       userId: params.userId,
       email: normalizedEmail,
     });
+    const hasConsent = Boolean(
+      pref && pref.marketing_opt_in === 1 && !pref.unsubscribed_at && !unsubscribed
+    );
 
     const recordId = `orec-${crypto.randomUUID().slice(0, 12)}`;
     const now = new Date().toISOString();
 
-    if (unsubscribed) {
+    if (!hasConsent) {
+      const skipReason = unsubscribed ? "unsubscribed" : "no_consent";
       await db.execute({
         sql: `
           INSERT OR IGNORE INTO order_recommendation_emails
             (id, order_ref, order_number, stripe_session_id, payment_intent_id, user_id, email, status, reason, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'skipped', 'unsubscribed', ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'skipped', ?, ?)
         `,
         args: [
           recordId,
@@ -1275,10 +1616,11 @@ export async function sendOrderRecommendationsIfEligible(
           paymentIntentId,
           params.userId ?? null,
           normalizedEmail,
+          skipReason,
           now,
         ],
       });
-      return { sent: false, skipped: true, reason: "unsubscribed" };
+      return { sent: false, skipped: true, reason: skipReason };
     }
 
     // Om ett tidigare försök misslyckades tillfälligt, tillåt ett nytt försök
@@ -1317,6 +1659,8 @@ export async function sendOrderRecommendationsIfEligible(
     const selection = await buildSelectionForEmail({
       type: "post_purchase",
       recipientKey,
+      userId: params.userId,
+      email: normalizedEmail,
       desiredCount: 4,
       excludeProductIds,
     });
@@ -1497,58 +1841,226 @@ interface CouponCampaignCopy {
 const COUPON_CAMPAIGN_VARIANTS: Record<CouponTierPercent, CouponCampaignCopy[]> = {
   15: [
     {
-      subject: "15 % rabattkupong (−2 kr) – Utvalda favoriter hos Noweste",
+      subject: "15 % RABATT – Din personliga kupong och utvalda favoriter hos Noweste",
       headline: "15 % RABATT JUST NU",
-      message: "Klicka på kupongen för direkt rabatt i butiken.",
-      campaignLabel: "BLIXTKUPONG · 15 %",
+      message: "Klicka på kupongen för att aktivera din personliga rabatt i butiken.",
+      campaignLabel: "BLIXTKUPONG · 15 % RABATT",
     },
     {
-      subject: "Din 15 % medlemskupong (−2 kr) hos Noweste",
+      subject: "Din 15 % medlemskupong hos Noweste",
       headline: "MEDLEMSBONUS: 15 % RABATT",
-      message: "Aktivera koden direkt med ett klick.",
-      campaignLabel: "MEDLEMSKUPONG · 15 %",
+      message: "Aktivera din personliga rabattkod direkt med ett klick.",
+      campaignLabel: "MEDLEMSKUPONG · 15 % RABATT",
     },
   ],
   20: [
     {
-      subject: "20 % rabattkupong (−3 kr) – Tidsbegränsat erbjudande",
+      subject: "20 % RABATT – Tidsbegränsat erbjudande hos Noweste",
       headline: "20 % RABATT JUST NU",
-      message: "Klicka på kupongbilden och shoppa med 20 % rabatt.",
-      campaignLabel: "KAMPANJKUPONG · 20 %",
+      message: "Klicka på kupongbilden och shoppa dina favoriter med 20 % RABATT.",
+      campaignLabel: "KAMPANJKUPONG · 20 % RABATT",
     },
     {
-      subject: "20 % rabatt (−3 kr) + nya favoriter hos Noweste",
+      subject: "20 % RABATT + nya personliga favoriter hos Noweste",
       headline: "20 % EXKLUSIV KUPONG",
-      message: "Direkt avdrag i kundvagnen och kassan.",
-      campaignLabel: "EXKLUSIV KUPONG · 20 %",
+      message: "Din personliga rabattkod aktiveras direkt i varukorgen och kassan.",
+      campaignLabel: "EXKLUSIV KUPONG · 20 % RABATT",
+    },
+  ],
+  25: [
+    {
+      subject: "25 % RABATT – Handplockade favoriter väntar hos Noweste",
+      headline: "25 % RABATT JUST NU",
+      message: "Lås upp 25 % RABATT på utvalda produkter med ett enda klick.",
+      campaignLabel: "BLIXTERBJUDANDE · 25 % RABATT",
+    },
+    {
+      subject: "Exklusivt: 25 % RABATT aktiveras direkt i kassan",
+      headline: "25 % MEDLEMSDEAL",
+      message: "Passa på medan din personliga rabattkupong fortfarande är aktiv.",
+      campaignLabel: "MEDLEMSDEAL · 25 % RABATT",
     },
   ],
   30: [
     {
-      subject: "30 % rabattkupong (−4 kr) – Bara i 24 timmar",
+      subject: "30 % RABATT – Tidsbegränsad superkupong i 24 timmar",
       headline: "SUPERKUPONG: 30 % RABATT",
-      message: "Tidsbegränsad 30 % kupong — aktivera med ett klick.",
-      campaignLabel: "SUPERKUPONG · 30 %",
+      message: "Tidsbegränsad 30 % RABATT — aktivera din kupong med ett klick.",
+      campaignLabel: "SUPERKUPONG · 30 % RABATT",
     },
     {
-      subject: "30 % VIP-kupong (−4 kr) upplåst hos Noweste",
+      subject: "30 % VIP-kupong upplåst hos Noweste",
       headline: "30 % VIP-KUPONG",
-      message: "Klicka direkt på kupongen för att lösa in i butiken.",
-      campaignLabel: "VIP-KUPONG · 30 %",
+      message: "Klicka direkt på kupongen för att lösa in din rabatt i butiken.",
+      campaignLabel: "VIP-KUPONG · 30 % RABATT",
+    },
+  ],
+  35: [
+    {
+      subject: "35 % RABATT – Särskild kampanjkupong utvald för dig",
+      headline: "35 % KAMPANJKUPONG",
+      message: "Din exklusiva 35 % rabattkupong är redo att användas nu.",
+      campaignLabel: "KAMPANJSLÄPP · 35 % RABATT",
+    },
+    {
+      subject: "Få 35 % RABATT på utvalda bästsäljare hos Noweste",
+      headline: "35 % RABATT PÅ FAVORITER",
+      message: "Aktivera kupongen direkt och upptäck våra rekommenderade produkter.",
+      campaignLabel: "BÄSTSÄLJARKUPONG · 35 % RABATT",
     },
   ],
   40: [
     {
-      subject: "40 % rabattkupong (−6 kr) – Högsta rabattnivån just nu",
+      subject: "40 % RABATT – Tidsbegränsad superkampanj hos Noweste",
       headline: "MEGA-KUPONG: 40 % RABATT",
-      message: "Vår högsta rabattnivå — gäller i 24 timmar.",
-      campaignLabel: "MEGA-KUPONG · 40 %",
+      message: "Aktivera din personliga 40 % rabattkupong innan tiden löper ut.",
+      campaignLabel: "MEGA-KUPONG · 40 % RABATT",
     },
     {
-      subject: "VIP-släpp: 40 % rabattkupong (−6 kr) hos Noweste",
+      subject: "VIP-släpp: 40 % RABATT hos Noweste",
       headline: "40 % VIP-SLÄPP",
-      message: "Aktivera kupongen med ett klick och handla direkt.",
-      campaignLabel: "VIP-SLÄPP · 40 %",
+      message: "Aktivera din personliga kupong med ett klick och handla direkt.",
+      campaignLabel: "VIP-SLÄPP · 40 % RABATT",
+    },
+  ],
+  45: [
+    {
+      subject: "45 % RABATT – Blixtkampanj på rekommenderade favoriter",
+      headline: "45 % BLIXTKAMPANJ",
+      message: "Säkra 45 % RABATT direkt med din personliga rabattkupong.",
+      campaignLabel: "BLIXTKAMPANJ · 45 % RABATT",
+    },
+    {
+      subject: "Upplåst för dig: 45 % RABATT hos Noweste",
+      headline: "45 % EXKLUSIV BONUS",
+      message: "Klicka för att aktivera din kupong automatiskt i varukorgen.",
+      campaignLabel: "EXKLUSIV BONUS · 45 % RABATT",
+    },
+  ],
+  50: [
+    {
+      subject: "50 % RABATT – Halva priset-kupong aktiverad hos Noweste",
+      headline: "50 % SUPERERBJUDANDE",
+      message: "Din personliga 50 % rabattkupong gäller nu under begränsad tid.",
+      campaignLabel: "SUPERERBJUDANDE · 50 % RABATT",
+    },
+    {
+      subject: "Flash Sale: 50 % RABATT på utvalda favoriter",
+      headline: "50 % FLASH SALE",
+      message: "Aktivera kupongen med ett klick innan kampanjen stänger.",
+      campaignLabel: "FLASH SALE · 50 % RABATT",
+    },
+  ],
+  60: [
+    {
+      subject: "60 % RABATT – Extra stark medlemskupong hos Noweste",
+      headline: "60 % EXTRA RABATT",
+      message: "Lås upp 60 % RABATT på dina favoriter med ett enda klick.",
+      campaignLabel: "GULDKUPONG · 60 % RABATT",
+    },
+    {
+      subject: "VIP-erbjudande: 60 % RABATT i 24 timmar",
+      headline: "60 % VIP-ERBJUDANDE",
+      message: "Din tidsbegränsade rabattkupong är klar att aktiveras nu.",
+      campaignLabel: "VIP-ERBJUDANDE · 60 % RABATT",
+    },
+  ],
+  65: [
+    {
+      subject: "65 % RABATT – Tidsbegränsat specialsläpp hos Noweste",
+      headline: "65 % SPECIALSLÄPP",
+      message: "Ta del av 65 % RABATT på handplockade produkter just nu.",
+      campaignLabel: "SPECIALSLÄPP · 65 % RABATT",
+    },
+    {
+      subject: "Exklusiv kupong: 65 % RABATT redo för dig",
+      headline: "65 % EXKLUSIV KUPONG",
+      message: "Klicka på kupongen nedan för automatisk aktivering i kassan.",
+      campaignLabel: "EXKLUSIV KUPONG · 65 % RABATT",
+    },
+  ],
+  70: [
+    {
+      subject: "70 % RABATT – Stort blixterbjudande hos Noweste",
+      headline: "70 % BLIXTERBJUDANDE",
+      message: "En av våra mest eftertraktade kuponger — aktivera 70 % RABATT nu.",
+      campaignLabel: "BLIXTERBJUDANDE · 70 % RABATT",
+    },
+    {
+      subject: "70 % RABATT upplåst på rekommenderade produkter",
+      headline: "70 % SUPERDEAL",
+      message: "Passa på medan din personliga rabattkupong fortfarande gäller.",
+      campaignLabel: "SUPERDEAL · 70 % RABATT",
+    },
+  ],
+  75: [
+    {
+      subject: "75 % RABATT – VIP-kampanj på utvalda favoriter hos Noweste",
+      headline: "75 % VIP-KAMPANJ",
+      message: "Din exklusiva 75 % rabattkupong aktiveras direkt med ett klick.",
+      campaignLabel: "VIP-KAMPANJ · 75 % RABATT",
+    },
+    {
+      subject: "Begränsad tid: 75 % RABATT väntar på ditt konto",
+      headline: "75 % BEGRÄNSAT SLÄPP",
+      message: "Klicka på kupongen och utforska utvalda favoriter direkt.",
+      campaignLabel: "BEGRÄNSAT SLÄPP · 75 % RABATT",
+    },
+  ],
+  80: [
+    {
+      subject: "80 % RABATT – Exklusivt storerbjudande hos Noweste",
+      headline: "80 % STORERBJUDANDE",
+      message: "Aktivera din personliga 80 % rabattkupong innan nedräkningen slutar.",
+      campaignLabel: "STORERBJUDANDE · 80 % RABATT",
+    },
+    {
+      subject: "80 % RABATT – Särskild belöningskupong för dig",
+      headline: "80 % BELÖNINGSKUPONG",
+      message: "Lös in din rabatt direkt i varukorgen och kassan.",
+      campaignLabel: "BELÖNINGSKUPONG · 80 % RABATT",
+    },
+  ],
+  85: [
+    {
+      subject: "85 % RABATT – Toppkampanj just nu hos Noweste",
+      headline: "85 % TOPPKAMPANJ",
+      message: "Din personliga 85 % rabattkupong är aktiv under begränsad tid.",
+      campaignLabel: "TOPPKAMPANJ · 85 % RABATT",
+    },
+    {
+      subject: "Exklusivt för dig: 85 % RABATT på utvalda produkter",
+      headline: "85 % VIP-BELÖNING",
+      message: "Klicka direkt för att aktivera din kupong i butiken.",
+      campaignLabel: "VIP-BELÖNING · 85 % RABATT",
+    },
+  ],
+  95: [
+    {
+      subject: "95 % RABATT – Sällsynt VIP-kupong upplåst hos Noweste",
+      headline: "95 % VIP-KUPONG",
+      message: "En sällsynt 95 % rabattkupong är reserverad för dig just nu.",
+      campaignLabel: "SÄLLSYNT VIP · 95 % RABATT",
+    },
+    {
+      subject: "95 % RABATT – Exklusivt blixtsläpp i 24 timmar",
+      headline: "95 % BLIXTSLÄPP",
+      message: "Aktivera med ett klick och se dina rekommenderade produkter.",
+      campaignLabel: "BLIXTSLÄPP · 95 % RABATT",
+    },
+  ],
+  100: [
+    {
+      subject: "100 % RABATT – Vår mest exklusiva toppkupong hos Noweste",
+      headline: "100 % TOPPKUPONG",
+      message: "Vår högsta rabattnivå är upplåst för dig — gäller under begränsad tid.",
+      campaignLabel: "TOPPKUPONG · 100 % RABATT",
+    },
+    {
+      subject: "100 % VIP-SLÄPP – Aktivera din unika kupong hos Noweste",
+      headline: "100 % VIP-SLÄPP",
+      message: "Klicka på kupongen för att aktivera den direkt i butiken och kassan.",
+      campaignLabel: "VIP-SLÄPP · 100 % RABATT",
     },
   ],
 };
@@ -1567,10 +2079,17 @@ export interface SixteenHourAutomationResult {
   totalConsented: number;
   eligibleCount: number;
   skippedCooldownCount: number;
+  skippedAllSentCount: number;
   skippedUnsubscribedCount: number;
   sentCount: number;
   failedCount: number;
-  couponsCreated: Array<{ email: string; code: string; discountPercent: CouponTierPercent; maxDeductionSek: number }>;
+  couponsCreated: Array<{
+    email: string;
+    code: string;
+    offerKey: string;
+    discountPercent: CouponTierPercent;
+    maxDeductionSek: number;
+  }>;
   errors: string[];
 }
 
@@ -1582,9 +2101,9 @@ export type SixteenHourRecipientStage =
 
 /**
  * Avgör vilket steg i automatiseringskedjan en samtyckt kund befinner sig i:
- * 1. Registreringsbekräftelse -> Välkomstmejl (om inget välkomstmejl eller tidigare 16h-utskick skett)
- * 2. Välkomstmejl -> 16 timmars väntetid innan första ordinarie 16h-kampanjen
- * 3. Ordinarie 16-timmars kampanjutskick enligt befintligt schema
+ * 1. Registreringsbekräftelse (direkt) -> Välkomstmejl med kuponger (+1 min)
+ * 2. Välkomstmejl -> 16 minuters väntetid innan första ordinarie 16-minuterskampanjen
+ * 3. Ordinarie 16-minuters kampanjutskick enligt befintligt schema
  */
 export function evaluateSixteenHourRecipientStage(
   recipient: Pick<
@@ -1612,11 +2131,12 @@ export function evaluateSixteenHourRecipientStage(
   }
 
   if (!force) {
+    const intervalMs = getConfiguredCouponIntervalMs();
     if (recipient.last_coupon_email_at) {
       const lastCouponMs = Date.parse(recipient.last_coupon_email_at);
       if (
         Number.isFinite(lastCouponMs) &&
-        nowMs - lastCouponMs < COUPON_AUTOMATION_INTERVAL_MS
+        nowMs - lastCouponMs < intervalMs
       ) {
         return "cooldown";
       }
@@ -1624,7 +2144,7 @@ export function evaluateSixteenHourRecipientStage(
       const welcomeMs = Date.parse(recipient.welcome_sent_at);
       if (
         Number.isFinite(welcomeMs) &&
-        nowMs - welcomeMs < COUPON_WELCOME_DELAY_MS
+        nowMs - welcomeMs < intervalMs
       ) {
         return "cooldown";
       }
@@ -1634,15 +2154,48 @@ export function evaluateSixteenHourRecipientStage(
   return "send_coupon_campaign";
 }
 
+async function countRecentMarketingSends(params: {
+  email?: string;
+  windowMs: number;
+  nowMs: number;
+}): Promise<number> {
+  try {
+    const cutoffIso = new Date(params.nowMs - params.windowMs).toISOString();
+    const sql = params.email
+      ? `
+          SELECT COUNT(*) AS cnt
+          FROM email_send_logs
+          WHERE lower(email) = ?
+            AND status = 'sent'
+            AND type != 'registration_confirmation'
+            AND created_at >= ?
+        `
+      : `
+          SELECT COUNT(*) AS cnt
+          FROM email_send_logs
+          WHERE status = 'sent'
+            AND type != 'registration_confirmation'
+            AND created_at >= ?
+        `;
+    const args = params.email
+      ? [params.email.trim().toLowerCase(), cutoffIso]
+      : [cutoffIso];
+    const res = await db.execute({ sql, args });
+    return Number(res.rows[0]?.cnt ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
- * Automatiserat 16-timmars kampanj- och rabattkupongflöde (inspirerat av SHEIN & Temu).
+ * Automatiserat kampanj- och rabattkupongflöde (konfigurerbart 16-minutersintervall
+ * med frekvensbegränsning per kund och globalt dygns-tak för att undvika spam).
  *
  * - Skickar endast till registrerade kunder som har godkänt marknadsföring.
  * - Respekterar alltid avregistreringar i både `email_marketing_preferences` och `newsletter_subscribers`.
- * - Säkerställer strikt ordning: registreringsbekräftelse -> välkomstmejl -> 16h-kampanjer.
- * - Förhindrar dubbla utskick genom 16-timmars spärr och atomisk reservation per kund (`last_coupon_email_at`).
- * - Roterar automatiskt mellan 15 % (−2 kr), 20 % (−3 kr), 30 % (−4 kr) och 40 % (−6 kr).
- * - Skapar riktiga tidsbegränsade rabattkoder i `discount_coupons` som fungerar i kundvagn och kassa.
+ * - Säkerställer strikt ordning: registreringsbekräftelse (direkt) -> välkomstkuponger (+1 min) -> återkommande kampanjer enligt konfigurerat intervall.
+ * - Förhindrar dubbla utskick och överbelastning via frekvensbegränsning per dygn och atomisk reservation.
+ * - Inaktiverar utgångna kuponger automatiskt och förhindrar identiska dubblettkuponger.
  */
 export async function runSixteenHourCouponAutomation(options?: {
   createdBy?: string | null;
@@ -1652,24 +2205,56 @@ export async function runSixteenHourCouponAutomation(options?: {
   await ensureEmailMarketingTables();
   const nowMs = options?.nowMs ?? Date.now();
   const force = Boolean(options?.force);
+
+  if (!force && !isMarketingAutomationEnabled()) {
+    return {
+      campaignId: null,
+      totalConsented: 0,
+      eligibleCount: 0,
+      skippedCooldownCount: 0,
+      skippedAllSentCount: 0,
+      skippedUnsubscribedCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      couponsCreated: [],
+      errors: [],
+    };
+  }
+
   const recipients = await getConsentedRegisteredCustomers();
   const appUrl = getAppUrl();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const maxPerCustomerDay = getMaxMarketingPerCustomerPerDay();
+  const globalDailyCap = getDailyGlobalMarketingCap();
 
-  // Synka eventuella uppdaterade kuponger & kampanjer från Doxa och API/XML-flöden
-  const [catalog] = await Promise.all([
-    fetchEligibleEmailCatalog(200).catch(() => []),
-    syncCouponsFromExternalSources({ nowMs }).catch(() => null),
-  ]);
+  // Inaktivera utgångna kuponger, synka externa källor och ladda katalog en gång per körning
+  const [catalog, popularCounts, globalSentLast24h, activeCampaignCoupons] =
+    await Promise.all([
+      fetchEligibleEmailCatalog(400).catch(() => []),
+      getPopularProductOrderCounts().catch(() => new Map<string, number>()),
+      force
+        ? Promise.resolve(0)
+        : countRecentMarketingSends({ windowMs: dayMs, nowMs }),
+      syncCouponsFromExternalSources({ nowMs })
+        .then(() => getActiveCampaignCoupons(nowMs, 30))
+        .catch(() => []),
+      deactivateExpiredCoupons(nowMs).catch(() => 0),
+    ]);
 
-  const campaignId = `camp16h-${crypto.randomUUID().slice(0, 10)}`;
+  let remainingGlobalQuota = force
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, globalDailyCap - globalSentLast24h);
+
+  const campaignId = `camp16m-${crypto.randomUUID().slice(0, 10)}`;
   let eligibleCount = 0;
   let skippedCooldownCount = 0;
+  let skippedAllSentCount = 0;
   let skippedUnsubscribedCount = 0;
   let sentCount = 0;
   let failedCount = 0;
   const couponsCreated: SixteenHourAutomationResult["couponsCreated"] = [];
   const errors: string[] = [];
-  let sampleSubject = "Automatisk 16h rabattkupongkampanj – Noweste";
+  let sampleSubject = "Automatisk rabattkupongkampanj – Noweste";
   let samplePromoCode: string | null = null;
   let sampleProductSlugs: string[] = [];
 
@@ -1691,6 +2276,7 @@ export async function runSixteenHourCouponAutomation(options?: {
         email: recipient.email,
         name: recipient.customer_name,
         sendWelcome: true,
+        nowMs,
       });
       skippedCooldownCount++;
       continue;
@@ -1701,6 +2287,7 @@ export async function runSixteenHourCouponAutomation(options?: {
         userId: recipient.user_id,
         email: recipient.email,
         name: recipient.customer_name,
+        nowMs,
       });
       skippedCooldownCount++;
       continue;
@@ -1711,7 +2298,23 @@ export async function runSixteenHourCouponAutomation(options?: {
       continue;
     }
 
-    // Atomisk reservation förhindrar dubbla 16h-utskick vid samtidiga körningar
+    if (!force) {
+      if (remainingGlobalQuota <= 0) {
+        skippedCooldownCount++;
+        continue;
+      }
+      const customerSent24h = await countRecentMarketingSends({
+        email: recipient.email,
+        windowMs: dayMs,
+        nowMs,
+      });
+      if (customerSent24h >= maxPerCustomerDay) {
+        skippedCooldownCount++;
+        continue;
+      }
+    }
+
+    // Atomisk reservation förhindrar dubbla 16-minutersutskick vid samtidiga körningar
     const claimIso = new Date(nowMs).toISOString();
     const claimRes = recipient.last_coupon_email_at
       ? await db.execute({
@@ -1748,40 +2351,68 @@ export async function runSixteenHourCouponAutomation(options?: {
       continue;
     }
 
-    eligibleCount++;
-    const nextTier = pickNextCouponTier(recipient.last_coupon_tier);
-    const copy = pickCouponCampaignCopy(nextTier, recipient.coupon_campaign_step);
-    const profile = pickVariedCouponProfile({
-      seedIndex: recipient.coupon_campaign_step,
-    });
-    const showcaseImageUrl = pickCouponShowcaseImage({ catalog, profile });
+    let reservedDispatchId: string | null = null;
 
     try {
-      const coupon = await createDiscountCoupon({
-        tierPercent: nextTier,
+      const prepared = await prepareNextCouponForCustomer({
         userId: recipient.user_id,
         email: recipient.email,
+        emailType: "coupon_campaign",
         campaignId,
-        campaignLabel: copy.campaignLabel,
-        source: "automation_16h",
-        validHours: 24,
-        maxUses: 1,
+        catalog,
+        activeCampaignCoupons,
         codePrefix: "NW",
-        categorySlug: profile.categorySlug,
-        categoryLabel: profile.categoryLabel,
-        imageUrl: showcaseImageUrl,
-        offerUrl: profile.offerPath,
-        visualTheme: profile.theme,
+        validHoursMode: "campaign",
+        seedIndex: recipient.coupon_campaign_step + 1,
         nowMs,
       });
 
+      if (prepared.status !== "ready") {
+        if (prepared.status === "all_sent") {
+          skippedAllSentCount++;
+        } else {
+          skippedCooldownCount++;
+        }
+        await db.execute({
+          sql: `
+            UPDATE email_marketing_preferences
+            SET last_coupon_email_at = ?, updated_at = ?
+            WHERE user_id = ? AND last_coupon_email_at = ?
+          `,
+          args: [
+            recipient.last_coupon_email_at,
+            new Date().toISOString(),
+            recipient.user_id,
+            claimIso,
+          ],
+        });
+        continue;
+      }
+
+      reservedDispatchId = prepared.dispatchId;
+      eligibleCount++;
+
+      const coupon = prepared.coupon;
+      const nextTier = coupon.discount_percent;
+      const copy = pickCouponCampaignCopy(
+        nextTier,
+        recipient.coupon_campaign_step
+      );
       const couponOffer = toEmailCouponOffer(coupon);
 
       const selection = await buildSelectionForEmail({
         type: "coupon_campaign",
         recipientKey: recipient.user_id,
+        additionalRecipientKeys: ["__global__"],
+        userId: recipient.user_id,
+        email: recipient.email,
         desiredCount: 6,
-        preferVariationIndex: recipient.coupon_campaign_step,
+        preferVariationIndex: recipient.coupon_campaign_step + 1,
+        couponCategorySlug: coupon.category_slug,
+        allowedProductIds: prepared.allowedProductIds,
+        catalog,
+        popularCounts,
+        nowMs,
       });
 
       const unsubscribeUrl = buildUnsubscribeUrl(recipient.unsubscribe_token);
@@ -1809,6 +2440,7 @@ export async function runSixteenHourCouponAutomation(options?: {
           "List-Unsubscribe": `<${unsubscribeUrl}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
+        tags: ["coupon-campaign-16m"],
       });
 
       await logEmailSend({
@@ -1824,17 +2456,23 @@ export async function runSixteenHourCouponAutomation(options?: {
 
       if (res.success) {
         sentCount++;
+        remainingGlobalQuota = Math.max(0, remainingGlobalQuota - 1);
         sampleSubject = rendered.subject;
         samplePromoCode = coupon.code;
         sampleProductSlugs = selection.products.map((p) => p.slug);
         couponsCreated.push({
           email: recipient.email,
           code: coupon.code,
+          offerKey: prepared.offerKey,
           discountPercent: coupon.discount_percent,
           maxDeductionSek: coupon.max_deduction_sek,
         });
 
         await Promise.all([
+          markCustomerCouponDispatchSent(prepared.dispatchId, {
+            couponId: coupon.id,
+            couponCode: coupon.code,
+          }),
           db.execute({
             sql: `
               UPDATE email_marketing_preferences
@@ -1859,6 +2497,9 @@ export async function runSixteenHourCouponAutomation(options?: {
       } else {
         failedCount++;
         if (res.error) errors.push(`${recipient.email}: ${res.error}`);
+        if (reservedDispatchId) {
+          await releaseCustomerCouponDispatch(reservedDispatchId);
+        }
         await db.execute({
           sql: `
             UPDATE email_marketing_preferences
@@ -1878,6 +2519,9 @@ export async function runSixteenHourCouponAutomation(options?: {
       errors.push(
         `${recipient.email}: ${sendErr instanceof Error ? sendErr.message : "Okänt fel"}`
       );
+      if (reservedDispatchId) {
+        await releaseCustomerCouponDispatch(reservedDispatchId).catch(() => {});
+      }
       await db
         .execute({
           sql: `
@@ -1901,7 +2545,7 @@ export async function runSixteenHourCouponAutomation(options?: {
       sql: `
         INSERT INTO email_campaigns
           (id, type, subject, headline, message, promo_code, discount_badge, content_theme, requested_type, layout_variant, copy_variant, has_real_discounts, discount_fallback, product_slugs_json, recipient_count, sent_count, failed_count, created_by, created_at)
-        VALUES (?, 'coupon_campaign', ?, NULL, NULL, ?, '16H AUTOMATION', 'discounts', 'coupon_campaign', 'grid_2col', 'automation_16h', 1, 0, ?, ?, ?, ?, ?, ?)
+        VALUES (?, 'coupon_campaign', ?, NULL, NULL, ?, '16M AUTOMATION', 'discounts', 'coupon_campaign', 'grid_2col', 'automation_16m', 1, 0, ?, ?, ?, ?, ?, ?)
       `,
       args: [
         campaignId,
@@ -1911,7 +2555,7 @@ export async function runSixteenHourCouponAutomation(options?: {
         eligibleCount,
         sentCount,
         failedCount,
-        options?.createdBy ?? "cron_16h",
+        options?.createdBy ?? "cron_16m",
         new Date(nowMs).toISOString(),
       ],
     });
@@ -1922,10 +2566,202 @@ export async function runSixteenHourCouponAutomation(options?: {
     totalConsented: recipients.length,
     eligibleCount,
     skippedCooldownCount,
+    skippedAllSentCount,
     skippedUnsubscribedCount,
     sentCount,
     failedCount,
     couponsCreated,
+    errors,
+  };
+}
+
+/**
+ * Alias för 16-minuters kupong- och erbjudandeautomatisering (var 16:e minut).
+ * Inputs: optional `{ createdBy, force, nowMs }`.
+ * Output: `SixteenHourAutomationResult` med statistik över skickade kuponger.
+ * Failure modes: fångar enskilda utskicksfel per mottagare och rapporterar i `errors`.
+ */
+export const runSixteenMinuteCouponAutomation = runSixteenHourCouponAutomation;
+
+export interface AbandonedCartAutomationResult {
+  candidateCount: number;
+  sentCount: number;
+  skippedCount: number;
+  failedCount: number;
+  errors: string[];
+}
+
+/**
+ * Automatisk påminnelse för kunder i segmentet `abandoned_cart`.
+ *
+ * - Skickas endast till registrerade kunder med aktivt marknadsföringssamtycke.
+ * - Visar exakt produkterna i kundens varukorg (bild, namn, pris, länk) samt
+ *   en tidsbegränsad personlig rabattkupong när lämpligt.
+ * - Respekterar alltid frekvensbegränsning per kund/dygn och skickar aldrig
+ *   upprepade påminnelser för samma varukorgsinnehåll.
+ *
+ * Inputs: optional `{ nowMs, createdBy, force, includeCoupon }`.
+ * Output: `AbandonedCartAutomationResult`.
+ * Failure modes: fångar fel per mottagare och rapporterar i `errors`.
+ */
+export async function runAbandonedCartAutomation(options?: {
+  nowMs?: number;
+  createdBy?: string | null;
+  force?: boolean;
+  includeCoupon?: boolean;
+}): Promise<AbandonedCartAutomationResult> {
+  await ensureEmailMarketingTables();
+  const nowMs = options?.nowMs ?? Date.now();
+  const force = Boolean(options?.force);
+
+  if (!force && !isMarketingAutomationEnabled()) {
+    return {
+      candidateCount: 0,
+      sentCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      errors: [],
+    };
+  }
+
+  const candidates = await getAbandonedCartCandidates({ nowMs });
+  if (candidates.length === 0) {
+    return {
+      candidateCount: 0,
+      sentCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      errors: [],
+    };
+  }
+
+  const appUrl = getAppUrl();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const maxPerCustomerDay = getMaxMarketingPerCustomerPerDay();
+  const globalDailyCap = getDailyGlobalMarketingCap();
+  const globalSent24h = force
+    ? 0
+    : await countRecentMarketingSends({ windowMs: dayMs, nowMs });
+  let remainingGlobalQuota = force
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, globalDailyCap - globalSent24h);
+
+  let sentCount = 0;
+  let skippedCount = 0;
+  let failedCount = 0;
+  const errors: string[] = [];
+
+  for (const candidate of candidates) {
+    const unsubscribed = await isCustomerExplicitlyUnsubscribed({
+      userId: candidate.userId,
+      email: candidate.email,
+    });
+    if (unsubscribed) {
+      skippedCount++;
+      continue;
+    }
+
+    if (!force) {
+      if (remainingGlobalQuota <= 0) {
+        skippedCount++;
+        continue;
+      }
+      const customerSent24h = await countRecentMarketingSends({
+        email: candidate.email,
+        windowMs: dayMs,
+        nowMs,
+      });
+      if (customerSent24h >= maxPerCustomerDay) {
+        skippedCount++;
+        continue;
+      }
+    }
+
+    let couponOffer: EmailCouponOffer | undefined;
+    if (options?.includeCoupon !== false) {
+      try {
+        const coupon = await createDiscountCoupon({
+          tierPercent: 15,
+          userId: candidate.userId,
+          email: candidate.email,
+          campaignId: "abandoned-cart",
+          campaignLabel: "VARUKORGSKUPONG · 15 % RABATT",
+          source: "automation_16h",
+          validHours: 24,
+          maxUses: 1,
+          codePrefix: "KORG",
+          preventDuplicate: true,
+          imageUrl: candidate.items[0]?.image ?? null,
+          offerUrl: "/cart",
+          visualTheme: "coral_flash",
+          nowMs,
+        });
+        couponOffer = toEmailCouponOffer(coupon);
+      } catch {
+        couponOffer = undefined;
+      }
+    }
+
+    const cartCards: EmailProductCard[] = candidate.items.slice(0, 6).map((item) => ({
+      name: item.name,
+      slug: item.slug || item.product_id,
+      price: item.price,
+      compare_price: null,
+      imageUrl: item.image ?? null,
+      categoryName: item.categoryName ?? null,
+      isDiscounted: false,
+      discountPercent: null,
+      badgeLabel: item.quantity > 1 ? `${item.quantity} st i korgen` : "I din varukorg",
+    }));
+
+    const unsubscribeUrl = buildUnsubscribeUrl(candidate.unsubscribeToken);
+    const rendered = renderAutomatedEmail({
+      type: "abandoned_cart",
+      customerName: candidate.customerName,
+      customerEmail: candidate.email,
+      unsubscribeUrl,
+      appUrl,
+      couponOffer,
+      products: cartCards,
+    });
+
+    const res = await sendRawEmail({
+      to: candidate.email,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      headers: {
+        "List-Unsubscribe": `<${unsubscribeUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+      tags: ["abandoned-cart-reminder"],
+    });
+
+    await logEmailSend({
+      userId: candidate.userId,
+      email: candidate.email,
+      type: "abandoned_cart",
+      subject: rendered.subject,
+      status: res.success ? "sent" : "failed",
+      providerId: res.id,
+      errorMessage: res.error,
+    });
+
+    if (res.success) {
+      sentCount++;
+      remainingGlobalQuota = Math.max(0, remainingGlobalQuota - 1);
+      await markAbandonedCartReminded(candidate.userId, candidate.cartHash, nowMs);
+    } else {
+      failedCount++;
+      if (res.error) errors.push(`${candidate.email}: ${res.error}`);
+    }
+  }
+
+  return {
+    candidateCount: candidates.length,
+    sentCount,
+    skippedCount,
+    failedCount,
     errors,
   };
 }
@@ -1964,75 +2800,69 @@ export async function sendMarketingCampaign(
   // Testutskick till en specifik e-postadress (för förhandsvisning i admin)
   if (input.testRecipientEmail?.trim()) {
     const targetEmail = input.testRecipientEmail.trim().toLowerCase();
+    const testRecipientKey = `test:${targetEmail}`;
     const previewUnsub = `${appUrl}/account`;
     let testCouponOffer: EmailCouponOffer | undefined;
-    let testBonusCouponOffer: EmailCouponOffer | undefined;
+    let couponCategorySlug: string | null = null;
+    const [testCatalog, testPopularCounts] = await Promise.all([
+      fetchEligibleEmailCatalog(400).catch(() => []),
+      getPopularProductOrderCounts().catch(() => new Map<string, number>()),
+    ]);
 
     if (input.type === "coupon_campaign" || input.type === "welcome") {
-      const previewCatalog = await fetchEligibleEmailCatalog(120).catch(() => []);
       const varIdx = input.variationIndex ?? 0;
-      const tiers: CouponTierPercent[] = [15, 20, 30, 40];
-      const welcomeSet = pickVariedWelcomeOfferSet(varIdx);
-      const primaryProfile =
-        input.type === "welcome"
-          ? welcomeSet.primaryProfile
-          : pickVariedCouponProfile({ seedIndex: varIdx });
-      const tier =
-        input.type === "welcome"
-          ? welcomeSet.primaryTier
-          : tiers[varIdx % tiers.length];
+      const offer =
+        CREATED_COUPON_OFFERS[
+          Math.abs(Math.floor(varIdx)) % CREATED_COUPON_OFFERS.length
+        ];
+      const profile = getCouponCampaignProfileByTheme(offer.visualTheme);
       const primaryImg = pickCouponShowcaseImage({
-        catalog: previewCatalog,
-        profile: primaryProfile,
+        catalog: testCatalog,
+        profile,
+        seedIndex: varIdx,
       });
 
       const created = await createDiscountCoupon({
-        tierPercent: tier,
+        tierPercent: offer.percent,
         email: targetEmail,
-        campaignLabel:
-          input.type === "welcome"
-            ? `${primaryProfile.kickerLabel} · ${tier} %`
-            : pickCouponCampaignCopy(tier, varIdx).campaignLabel,
+        campaignId: offer.offerKey,
+        campaignLabel: offer.campaignLabel,
         source: input.type === "welcome" ? "welcome" : "manual",
-        validHours: input.type === "welcome" ? 168 : 24,
+        validHours:
+          input.type === "welcome"
+            ? offer.validHoursWelcome
+            : offer.validHoursCampaign,
         maxUses: 1,
         codePrefix: input.type === "welcome" ? "VALKOMMEN" : "NW",
-        categorySlug: primaryProfile.categorySlug,
-        categoryLabel: primaryProfile.categoryLabel,
+        categorySlug: offer.categorySlug,
+        categoryLabel: offer.categoryLabel,
+        restrictToCategory: offer.restrictToCategory,
+        minOrderSek: offer.minOrderSek,
+        termsText: offer.termsText,
         imageUrl: primaryImg,
-        offerUrl: primaryProfile.offerPath,
-        visualTheme: primaryProfile.theme,
+        offerUrl: offer.offerUrl,
+        visualTheme: offer.visualTheme,
       });
       testCouponOffer = toEmailCouponOffer(created);
-
-      if (input.type === "welcome") {
-        const bonusImg = pickCouponShowcaseImage({
-          catalog: previewCatalog,
-          profile: welcomeSet.bonusProfile,
-          excludeUrls: new Set(primaryImg ? [primaryImg] : []),
-        });
-        const bonusCreated = await createDiscountCoupon({
-          tierPercent: welcomeSet.bonusTier,
-          email: targetEmail,
-          campaignLabel: `${welcomeSet.bonusProfile.kickerLabel} · ${welcomeSet.bonusTier} %`,
-          source: "welcome",
-          validHours: 48,
-          maxUses: 1,
-          codePrefix: "START",
-          categorySlug: welcomeSet.bonusProfile.categorySlug,
-          categoryLabel: welcomeSet.bonusProfile.categoryLabel,
-          imageUrl: bonusImg,
-          offerUrl: welcomeSet.bonusProfile.offerPath,
-          visualTheme: welcomeSet.bonusProfile.theme,
-        });
-        testBonusCouponOffer = toEmailCouponOffer(bonusCreated);
-      }
+      couponCategorySlug = created.category_slug;
     }
+
+    const testSelection = await buildSelectionForEmail({
+      type: input.type,
+      recipientKey: testRecipientKey,
+      desiredCount,
+      promoCode: input.promoCode,
+      discountBadge: input.discountBadge,
+      preferVariationIndex: input.variationIndex,
+      couponCategorySlug,
+      catalog: testCatalog,
+      popularCounts: testPopularCounts,
+    });
 
     const rendered = renderAutomatedEmail(
       buildRenderOptionsFromSelection({
         type: input.type,
-        selection,
+        selection: testSelection,
         customerName: targetEmail.split("@")[0],
         customerEmail: targetEmail,
         unsubscribeUrl: previewUnsub,
@@ -2043,7 +2873,6 @@ export async function sendMarketingCampaign(
         promoCode: input.promoCode,
         discountBadge: input.discountBadge,
         couponOffer: testCouponOffer,
-        bonusCouponOffer: testBonusCouponOffer,
       })
     );
 
@@ -2067,13 +2896,24 @@ export async function sendMarketingCampaign(
       errorMessage: res.error,
     });
 
+    if (res.success) {
+      await recordEmailProductHistory({
+        recipientKey: testRecipientKey,
+        theme: testSelection.resolvedTheme,
+        layoutVariant: testSelection.layoutVariant,
+        copyVariant: testSelection.copyVariant.key,
+        products: testSelection.products,
+        promoCode: testCouponOffer?.code ?? testSelection.promoCodeToShow,
+      });
+    }
+
     return {
       campaignId: null,
       recipientCount: 1,
       sentCount: res.success ? 1 : 0,
       failedCount: res.success ? 0 : 1,
       errors: res.error ? [res.error] : [],
-      selection: selectionMeta,
+      selection: buildSelectionMeta(testSelection),
     };
   }
 
@@ -2092,7 +2932,12 @@ export async function sendMarketingCampaign(
     };
   }
 
-  const allConsentedRecipients = await getConsentedRegisteredCustomers();
+  const [allConsentedRecipients, broadcastCatalog, broadcastPopularCounts] =
+    await Promise.all([
+      getConsentedRegisteredCustomers(),
+      fetchEligibleEmailCatalog(400).catch(() => []),
+      getPopularProductOrderCounts().catch(() => new Map<string, number>()),
+    ]);
   const isRegularCampaignType =
     input.type !== "welcome" &&
     input.type !== "registration_confirmation" &&
@@ -2137,12 +2982,28 @@ export async function sendMarketingCampaign(
   let failedCount = 0;
   const errors: string[] = [];
 
-  for (const recipient of recipients) {
+  for (let rIdx = 0; rIdx < recipients.length; rIdx++) {
+    const recipient = recipients[rIdx];
+    const recipientSelection = await buildSelectionForEmail({
+      type: input.type,
+      recipientKey: recipient.user_id,
+      additionalRecipientKeys: ["__global__"],
+      userId: recipient.user_id,
+      email: recipient.email,
+      desiredCount,
+      promoCode: input.promoCode,
+      discountBadge: input.discountBadge,
+      preferVariationIndex:
+        (input.variationIndex ?? 0) + recipient.coupon_campaign_step + rIdx,
+      catalog: broadcastCatalog,
+      popularCounts: broadcastPopularCounts,
+    });
+
     const unsubscribeUrl = buildUnsubscribeUrl(recipient.unsubscribe_token);
     const rendered = renderAutomatedEmail(
       buildRenderOptionsFromSelection({
         type: input.type,
-        selection,
+        selection: recipientSelection,
         customerName: recipient.customer_name,
         customerEmail: recipient.email,
         unsubscribeUrl,
@@ -2179,10 +3040,21 @@ export async function sendMarketingCampaign(
 
     if (res.success) {
       sentCount++;
-      await db.execute({
-        sql: `UPDATE email_marketing_preferences SET last_campaign_email_at = ?, updated_at = ? WHERE user_id = ?`,
-        args: [new Date().toISOString(), new Date().toISOString(), recipient.user_id],
-      });
+      await Promise.all([
+        db.execute({
+          sql: `UPDATE email_marketing_preferences SET last_campaign_email_at = ?, updated_at = ? WHERE user_id = ?`,
+          args: [new Date().toISOString(), new Date().toISOString(), recipient.user_id],
+        }),
+        recordEmailProductHistory({
+          campaignId,
+          recipientKey: recipient.user_id,
+          theme: recipientSelection.resolvedTheme,
+          layoutVariant: recipientSelection.layoutVariant,
+          copyVariant: recipientSelection.copyVariant.key,
+          products: recipientSelection.products,
+          promoCode: recipientSelection.promoCodeToShow,
+        }),
+      ]);
     } else {
       failedCount++;
       if (res.error) errors.push(`${recipient.email}: ${res.error}`);
@@ -2257,75 +3129,68 @@ export async function renderCampaignPreview(
     input.type === "post_purchase"
       ? 4
       : 6;
+  const appUrl = getAppUrl();
+  const varIdx = input.variationIndex ?? 0;
+  let previewCouponOffer: EmailCouponOffer | undefined;
+  let previewCouponCategorySlug: string | null = null;
+  const [previewCatalog, previewPopularCounts] = await Promise.all([
+    fetchEligibleEmailCatalog(200).catch(() => []),
+    getPopularProductOrderCounts().catch(() => new Map<string, number>()),
+  ]);
+
+  if (input.type === "coupon_campaign" || input.type === "welcome") {
+    const offer =
+      CREATED_COUPON_OFFERS[
+        Math.abs(Math.floor(varIdx)) % CREATED_COUPON_OFFERS.length
+      ];
+    const spec = COUPON_TIERS[offer.percent];
+    const profile = getCouponCampaignProfileByTheme(offer.visualTheme);
+    const primaryImg = pickCouponShowcaseImage({
+      catalog: previewCatalog,
+      profile,
+      seedIndex: varIdx,
+    });
+    previewCouponCategorySlug = offer.categorySlug;
+    previewCouponOffer = {
+      code:
+        input.promoCode?.trim().toUpperCase() ||
+        (input.type === "welcome"
+          ? `VALKOMMEN${offer.percent}-DEMO`
+          : `NW${offer.percent}-DEMO9`),
+      discountPercent: spec.percent,
+      maxDeductionSek: spec.maxDeductionSek,
+      expiresAt: new Date(
+        Date.now() +
+          (input.type === "welcome"
+            ? offer.validHoursWelcome
+            : offer.validHoursCampaign) *
+            60 *
+            60 *
+            1000
+      ).toISOString(),
+      campaignLabel: offer.campaignLabel,
+      categoryLabel: offer.categoryLabel,
+      categorySlug: offer.categorySlug,
+      restrictToCategory: offer.restrictToCategory,
+      imageUrl: primaryImg,
+      offerUrl: offer.offerUrl,
+      visualTheme: offer.visualTheme,
+      minOrderSek: offer.minOrderSek,
+      termsText: offer.termsText,
+    };
+  }
+
   const selection = await buildSelectionForEmail({
     type: input.type,
     recipientKey: "__global__",
     desiredCount,
     promoCode: input.promoCode,
     discountBadge: input.discountBadge,
-    preferVariationIndex: input.variationIndex,
+    preferVariationIndex: varIdx,
+    couponCategorySlug: previewCouponCategorySlug,
+    catalog: previewCatalog,
+    popularCounts: previewPopularCounts,
   });
-  const appUrl = getAppUrl();
-  let previewCouponOffer: EmailCouponOffer | undefined;
-  let previewBonusCouponOffer: EmailCouponOffer | undefined;
-  if (input.type === "coupon_campaign" || input.type === "welcome") {
-    const previewCatalog = await fetchEligibleEmailCatalog(120).catch(() => []);
-    const varIdx = input.variationIndex ?? 0;
-    const tiers: CouponTierPercent[] = [15, 20, 30, 40];
-    const welcomeSet = pickVariedWelcomeOfferSet(varIdx);
-    const primaryProfile =
-      input.type === "welcome"
-        ? welcomeSet.primaryProfile
-        : pickVariedCouponProfile({ seedIndex: varIdx });
-    const tier =
-      input.type === "welcome"
-        ? welcomeSet.primaryTier
-        : tiers[varIdx % tiers.length];
-    const spec = COUPON_TIERS[tier];
-    const primaryImg = pickCouponShowcaseImage({
-      catalog: previewCatalog,
-      profile: primaryProfile,
-    });
-    previewCouponOffer = {
-      code:
-        input.promoCode?.trim().toUpperCase() ||
-        (input.type === "welcome"
-          ? `VALKOMMEN${tier}-DEMO`
-          : `NW${tier}-DEMO9`),
-      discountPercent: spec.percent,
-      maxDeductionSek: spec.maxDeductionSek,
-      expiresAt: new Date(
-        Date.now() + (input.type === "welcome" ? 168 : 24) * 60 * 60 * 1000
-      ).toISOString(),
-      campaignLabel:
-        input.type === "welcome"
-          ? `${primaryProfile.kickerLabel} · ${tier} %`
-          : pickCouponCampaignCopy(tier, varIdx).campaignLabel,
-      categoryLabel: primaryProfile.categoryLabel,
-      imageUrl: primaryImg,
-      offerUrl: primaryProfile.offerPath,
-      visualTheme: primaryProfile.theme,
-    };
-    if (input.type === "welcome") {
-      const bonusSpec = COUPON_TIERS[welcomeSet.bonusTier];
-      const bonusImg = pickCouponShowcaseImage({
-        catalog: previewCatalog,
-        profile: welcomeSet.bonusProfile,
-        excludeUrls: new Set(primaryImg ? [primaryImg] : []),
-      });
-      previewBonusCouponOffer = {
-        code: `START${welcomeSet.bonusTier}-DEMO9`,
-        discountPercent: bonusSpec.percent,
-        maxDeductionSek: bonusSpec.maxDeductionSek,
-        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
-        campaignLabel: `${welcomeSet.bonusProfile.kickerLabel} · ${welcomeSet.bonusTier} %`,
-        categoryLabel: welcomeSet.bonusProfile.categoryLabel,
-        imageUrl: bonusImg,
-        offerUrl: welcomeSet.bonusProfile.offerPath,
-        visualTheme: welcomeSet.bonusProfile.theme,
-      };
-    }
-  }
 
   const rendered = renderAutomatedEmail(
     buildRenderOptionsFromSelection({
@@ -2341,7 +3206,6 @@ export async function renderCampaignPreview(
       promoCode: input.promoCode,
       discountBadge: input.discountBadge,
       couponOffer: previewCouponOffer,
-      bonusCouponOffer: previewBonusCouponOffer,
     })
   );
 
@@ -2379,6 +3243,7 @@ export async function getEmailDashboardStats() {
     catalog,
     history,
     recentCoupons,
+    segments,
   ] = await Promise.all([
     db.execute(`SELECT COUNT(*) as total FROM users`),
     db.execute(`
@@ -2396,6 +3261,13 @@ export async function getEmailDashboardStats() {
     fetchEligibleEmailCatalog(400),
     loadEmailHistorySnapshot("__global__"),
     getRecentCoupons(15).catch(() => []),
+    getCustomerSegmentCounts().catch(() => ({
+      new_customers: 0,
+      returning_customers: 0,
+      purchased_customers: 0,
+      abandoned_cart: 0,
+      unsubscribed_excluded: 0,
+    })),
   ]);
 
   const activeDiscountProductsCount = catalog.filter(
@@ -2415,6 +3287,8 @@ export async function getEmailDashboardStats() {
     providerLabel: getProviderDisplayLabel(brevoStatus.activeTransport),
     totalRegisteredUsers: Number(usersRes.rows[0]?.total ?? 0),
     consentedSubscribers: Number(consentedRes.rows[0]?.total ?? 0),
+    segments,
+    marketingConfig: getMarketingConfigSummary(),
     totalCatalogProductsCount: catalog.length,
     activeDiscountProductsCount,
     recommendedNextTheme: nextAuto.resolvedTheme,

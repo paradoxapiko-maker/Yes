@@ -11,6 +11,8 @@ import {
   ExternalLink,
   Headphones,
   HelpCircle,
+  MessageCircle,
+  Minus,
   Package,
   RefreshCw,
   RotateCcw,
@@ -145,22 +147,61 @@ function FormattedChatText({ text }: { text: string }) {
  * 1. Live-DB AI Customer Service trigger button + full interactive 24/7 chat window
  * 2. Back-to-Top (↑) button aligned directly beneath it (appears on scroll)
  */
-export default function SheinAiSupportWidget() {
+function readStoredSession(): {
+  messages: ChatMessage[];
+  context: AiConversationContext;
+  chips: string[];
+} {
+  if (typeof window === "undefined") {
+    return { messages: [], context: {}, chips: [] };
+  }
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return { messages: [], context: {}, chips: [] };
+    const parsed = JSON.parse(raw) as {
+      messages?: ChatMessage[];
+      context?: AiConversationContext;
+      chips?: string[];
+    };
+    return {
+      messages: Array.isArray(parsed.messages) ? parsed.messages.slice(-24) : [],
+      context:
+        parsed.context && typeof parsed.context === "object" ? parsed.context : {},
+      chips: Array.isArray(parsed.chips) ? parsed.chips.slice(0, 4) : [],
+    };
+  } catch {
+    return { messages: [], context: {}, chips: [] };
+  }
+}
+
+export default function SheinAiSupportWidget({
+  initialOpen = false,
+}: {
+  initialOpen?: boolean;
+} = {}) {
   const pathname = usePathname();
   const { language, currency, formatPrice } = useLocale();
   const copy = useMemo(() => getAiSupportCopy(language), [language]);
 
-  const [open, setOpen] = useState(false);
+  const initialSession = useMemo(
+    () => (initialOpen ? readStoredSession() : { messages: [], context: {}, chips: [] }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [open, setOpen] = useState(initialOpen);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [chatContext, setChatContext] = useState<AiConversationContext>({});
-  const [dynamicChips, setDynamicChips] = useState<string[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialSession.messages);
+  const [chatContext, setChatContext] = useState<AiConversationContext>(
+    initialSession.context
+  );
+  const [dynamicChips, setDynamicChips] = useState<string[]>(initialSession.chips);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const hydratedRef = useRef(false);
+  const hydratedRef = useRef(initialOpen);
 
   const isCartOrCheckout = pathname === "/cart" || pathname === "/checkout";
 
@@ -374,102 +415,107 @@ export default function SheinAiSupportWidget() {
       ? dynamicChips
       : copy.quickChips.map((c) => c.label);
 
+  const shortLabel = language === "sv" ? "Chatt" : "Chat";
+  const fullLabel = language === "sv" ? "Kundtjänst" : "Customer Service";
+
   return (
     <>
       {/* ═══════════════════════════════════════════════════════════════
-          SHEIN.com FLOATING RIGHT-EDGE UTILITY RAIL
-          AI Customer Service icon + Back-to-Top button (never overlaps!)
+          BOOZT DESIGN MODEL — FLOATING BOTTOM-RIGHT CUSTOMER SERVICE RAIL
+          High-contrast Nordic black/white/green launcher + Back-to-Top
           ═══════════════════════════════════════════════════════════════ */}
       <div
-        className={`fixed right-3 sm:right-6 z-40 flex flex-col items-center gap-2.5 transition-all duration-200 ${
+        className={`fixed right-3 sm:right-6 z-40 flex flex-col items-end gap-2 transition-all duration-200 ${
           isCartOrCheckout
-            ? "bottom-[116px] md:bottom-8"
-            : "bottom-[68px] md:bottom-8"
+            ? "bottom-[118px] md:bottom-6"
+            : "bottom-[68px] md:bottom-6"
         }`}
       >
-        {/* SHEIN AI Customer Service Floating Button */}
-        <div className="relative group/aisupport">
-          {/* Desktop hover pill tooltip (SHEIN style) */}
-          <span
-            aria-hidden="true"
-            className="hidden md:inline-flex items-center pointer-events-none absolute right-[56px] top-1/2 -translate-y-1/2 whitespace-nowrap bg-[#222222] text-white text-[12px] font-semibold px-3 py-1.5 rounded-[4px] shadow-[0_4px_14px_rgba(0,0,0,0.18)] opacity-0 translate-x-1 group-hover/aisupport:opacity-100 group-hover/aisupport:translate-x-0 transition-all duration-150"
-          >
-            {copy.buttonLabel}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => {
-              hydrateSessionIfNeeded();
-              setOpen((v) => !v);
-            }}
-            aria-label={copy.buttonLabel}
-            aria-expanded={open}
-            title={copy.buttonLabel}
-            className={`relative w-[44px] h-[44px] sm:w-[46px] sm:h-[46px] rounded-full border shadow-[0_4px_16px_rgba(0,0,0,0.14)] flex items-center justify-center shein-tap transition-all duration-200 cursor-pointer ${
-              open
-                ? "bg-[#222222] border-[#222222] text-white"
-                : "bg-white/95 border-[#e5e5e5] text-[#222222] hover:bg-[#222222] hover:text-white hover:border-[#222222]"
-            }`}
-          >
-            {open ? (
-              <X className="w-5 h-5" strokeWidth={2.1} />
-            ) : (
-              <SheinAiBotIcon className="w-[25px] h-[25px]" />
-            )}
-            {/* Live online indicator dot */}
-            {!open && (
-              <span
-                aria-hidden="true"
-                className="absolute top-[2px] right-[2px] w-[9px] h-[9px] rounded-full bg-[#00a86b] ring-2 ring-white"
-              />
-            )}
-          </button>
-        </div>
-
-        {/* SHEIN Back-to-Top Button aligned directly beneath AI Support */}
+        {/* Back-to-Top neatly above the chat trigger so chat stays anchored bottom-right */}
         <button
           type="button"
           onClick={scrollToTop}
           aria-label={copy.backToTop}
           title={copy.backToTop}
-          className={`w-[40px] h-[40px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/95 border border-[#e5e5e5] text-[#222222] shadow-[0_4px_14px_rgba(0,0,0,0.12)] flex items-center justify-center shein-tap hover:bg-[#222222] hover:text-white hover:border-[#222222] transition-all duration-300 cursor-pointer ${
+          className={`w-[38px] h-[38px] rounded-full bg-white/95 border border-[#e4e4e7] text-[#111111] shadow-[0_4px_14px_rgba(0,0,0,0.1)] flex items-center justify-center shein-tap hover:bg-[#111111] hover:text-white hover:border-[#111111] transition-all duration-300 cursor-pointer ${
             showBackToTop
               ? "opacity-100 translate-y-0 pointer-events-auto"
               : "opacity-0 translate-y-3 pointer-events-none h-0 overflow-hidden border-0 shadow-none"
           }`}
         >
-          <ArrowUp className="w-4 h-4" strokeWidth={2.2} />
+          <ArrowUp className="w-4 h-4" strokeWidth={2.1} />
+        </button>
+
+        {/* Boozt-style Scandinavian monochrome chat pill button */}
+        <button
+          type="button"
+          onClick={() => {
+            hydrateSessionIfNeeded();
+            setOpen((v) => !v);
+          }}
+          aria-label={open ? copy.close : fullLabel}
+          aria-expanded={open}
+          title={open ? copy.close : fullLabel}
+          className={`group inline-flex items-center gap-2 h-[42px] sm:h-[44px] rounded-full border shadow-[0_8px_24px_rgba(0,0,0,0.22)] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer shein-tap ${
+            open
+              ? "w-[42px] sm:w-[44px] justify-center bg-[#111111] border-white/15 text-white hover:bg-[#222222]"
+              : "pl-3.5 pr-4 bg-[#111111] border-white/15 text-white hover:bg-[#222222]"
+          }`}
+        >
+          {open ? (
+            <X className="w-[18px] h-[18px]" strokeWidth={2.1} />
+          ) : (
+            <>
+              <span className="relative flex items-center justify-center">
+                <MessageCircle
+                  className="w-[18px] h-[18px] text-white transition-transform duration-200 group-hover:scale-105"
+                  strokeWidth={2}
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-[8px] h-[8px] rounded-full bg-[#10b981] ring-2 ring-[#111111]"
+                />
+              </span>
+              <span className="text-[12.5px] sm:text-[13px] font-semibold tracking-[0.02em] leading-none whitespace-nowrap">
+                <span className="sm:hidden">{shortLabel}</span>
+                <span className="hidden sm:inline">{fullLabel}</span>
+              </span>
+            </>
+          )}
         </button>
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════
-          SHEIN.com AI CUSTOMER SERVICE CHAT WINDOW
-          Desktop: Floating panel bottom-right | Mobile: Full-screen sheet
+          BOOZT DESIGN MODEL — AI CUSTOMER SERVICE CHAT WINDOW
+          Desktop: Sleek bottom-right Nordic panel | Mobile: Full-screen sheet
           ═══════════════════════════════════════════════════════════════ */}
       {open && (
         <div
           role="dialog"
           aria-modal="false"
           aria-label={copy.headerTitle}
-          className="fixed inset-0 md:inset-auto md:right-6 md:bottom-[92px] z-[75] flex flex-col bg-[#f6f6f6] md:w-[400px] md:h-[600px] md:max-h-[calc(100vh-116px)] md:rounded-[8px] md:border md:border-[#e5e5e5] md:shadow-[0_16px_48px_rgba(0,0,0,0.2)] overflow-hidden"
+          className="fixed inset-0 md:inset-auto md:right-6 md:bottom-[78px] z-[75] flex flex-col bg-[#f8f8f7] md:w-[392px] md:h-[580px] md:max-h-[calc(100vh-104px)] md:rounded-[14px] md:border md:border-[#e4e4e7] md:shadow-[0_20px_54px_rgba(0,0,0,0.18)] overflow-hidden nw-popup-enter"
         >
-          {/* 1. SHEIN Dark Header Bar */}
-          <div className="bg-[#222222] text-white px-4 py-3 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#222222]">
-                <SheinAiBotIcon className="w-[22px] h-[22px]" />
+          {/* 1. Boozt Monochrome Charcoal Header Bar */}
+          <div className="bg-[#111111] text-white px-4 py-3.5 flex items-center justify-between shrink-0 border-b border-white/10">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111]">
+                <MessageCircle className="w-[18px] h-[18px]" strokeWidth={2.1} />
                 <span
                   aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#00c878] ring-2 ring-[#222222]"
+                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#10b981] ring-2 ring-[#111111]"
                 />
               </div>
               <div className="min-w-0">
-                <h2 className="text-[14px] font-bold leading-tight truncate">
+                <h2 className="text-[14px] font-bold tracking-[0.01em] leading-tight truncate">
                   {copy.headerTitle}
                 </h2>
-                <p className="text-[11px] text-white/75 leading-tight mt-0.5 truncate">
-                  {copy.onlineStatus}
+                <p className="text-[11px] text-white/75 leading-tight mt-0.5 flex items-center gap-1.5 truncate">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-1.5 w-1.5 rounded-full bg-[#10b981] shrink-0"
+                  />
+                  <span className="truncate">{copy.onlineStatus}</span>
                 </p>
               </div>
             </div>
@@ -481,7 +527,7 @@ export default function SheinAiSupportWidget() {
                   onClick={handleReset}
                   title={copy.resetChat}
                   aria-label={copy.resetChat}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-white/75 hover:bg-white/12 hover:text-white transition-colors cursor-pointer"
                 >
                   <RotateCcw className="h-4 w-4" strokeWidth={1.9} />
                 </button>
@@ -491,39 +537,40 @@ export default function SheinAiSupportWidget() {
                 onClick={() => setOpen(false)}
                 title={copy.close}
                 aria-label={copy.close}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-white/75 hover:bg-white/12 hover:text-white transition-colors cursor-pointer"
               >
-                <X className="h-5 w-5" strokeWidth={2} />
+                <Minus className="hidden md:block h-4 w-4" strokeWidth={2.2} />
+                <X className="md:hidden h-5 w-5" strokeWidth={2} />
               </button>
             </div>
           </div>
 
           {/* 2. Scrollable Chat Conversation Feed */}
           <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3.5">
-            {/* SHEIN Welcome Card + Self-Service Grid */}
-            <div className="bg-white rounded-[8px] border border-[#ececec] p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-              <p className="text-[13.5px] font-bold text-[#222222]">
+            {/* Boozt-style Minimalist Welcome & Self-Service Card */}
+            <div className="bg-white rounded-[12px] border border-[#e6e6e4] p-4 shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
+              <p className="text-[13.5px] font-bold text-[#111111]">
                 {copy.welcomeTitle}
               </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-[#666666]">
+              <p className="mt-1 text-[12px] leading-relaxed text-[#52525b]">
                 {copy.welcomeBody}
               </p>
 
-              {/* SHEIN Self-Service Quick Grid */}
-              <div className="mt-3 pt-3 border-t border-[#f2f2f2]">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#888888] mb-2">
+              {/* Boozt Structured Self-Service Quick Grid */}
+              <div className="mt-3.5 pt-3 border-t border-[#f0f0ee]">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#71717a] mb-2.5">
                   {copy.selfServiceTitle}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => handleSendText(copy.tileOrders)}
-                    className="flex items-center gap-2 rounded-[6px] bg-[#f7f7f7] hover:bg-[#eeeeee] px-2.5 py-2 text-left transition-colors cursor-pointer"
+                    className="group flex items-center gap-2 rounded-[8px] border border-[#ececea] bg-[#f8f8f7] hover:bg-[#111111] hover:border-[#111111] px-2.5 py-2 text-left transition-colors cursor-pointer"
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#222222] shadow-xs">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] shadow-xs">
                       <Package className="h-3.5 w-3.5" strokeWidth={1.9} />
                     </span>
-                    <span className="text-[12px] font-semibold text-[#222222] leading-tight">
+                    <span className="text-[12px] font-semibold text-[#111111] group-hover:text-white leading-tight transition-colors">
                       {copy.tileOrders}
                     </span>
                   </button>
@@ -531,12 +578,12 @@ export default function SheinAiSupportWidget() {
                   <button
                     type="button"
                     onClick={() => handleSendText(copy.tileShipping)}
-                    className="flex items-center gap-2 rounded-[6px] bg-[#f7f7f7] hover:bg-[#eeeeee] px-2.5 py-2 text-left transition-colors cursor-pointer"
+                    className="group flex items-center gap-2 rounded-[8px] border border-[#ececea] bg-[#f8f8f7] hover:bg-[#111111] hover:border-[#111111] px-2.5 py-2 text-left transition-colors cursor-pointer"
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#222222] shadow-xs">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] shadow-xs">
                       <Truck className="h-3.5 w-3.5" strokeWidth={1.9} />
                     </span>
-                    <span className="text-[12px] font-semibold text-[#222222] leading-tight">
+                    <span className="text-[12px] font-semibold text-[#111111] group-hover:text-white leading-tight transition-colors">
                       {copy.tileShipping}
                     </span>
                   </button>
@@ -544,12 +591,12 @@ export default function SheinAiSupportWidget() {
                   <button
                     type="button"
                     onClick={() => handleSendText(copy.tileReturns)}
-                    className="flex items-center gap-2 rounded-[6px] bg-[#f7f7f7] hover:bg-[#eeeeee] px-2.5 py-2 text-left transition-colors cursor-pointer"
+                    className="group flex items-center gap-2 rounded-[8px] border border-[#ececea] bg-[#f8f8f7] hover:bg-[#111111] hover:border-[#111111] px-2.5 py-2 text-left transition-colors cursor-pointer"
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#222222] shadow-xs">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] shadow-xs">
                       <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.9} />
                     </span>
-                    <span className="text-[12px] font-semibold text-[#222222] leading-tight">
+                    <span className="text-[12px] font-semibold text-[#111111] group-hover:text-white leading-tight transition-colors">
                       {copy.tileReturns}
                     </span>
                   </button>
@@ -557,18 +604,18 @@ export default function SheinAiSupportWidget() {
                   <button
                     type="button"
                     onClick={() => handleSendText(copy.tilePayment)}
-                    className="flex items-center gap-2 rounded-[6px] bg-[#f7f7f7] hover:bg-[#eeeeee] px-2.5 py-2 text-left transition-colors cursor-pointer"
+                    className="group flex items-center gap-2 rounded-[8px] border border-[#ececea] bg-[#f8f8f7] hover:bg-[#111111] hover:border-[#111111] px-2.5 py-2 text-left transition-colors cursor-pointer"
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#222222] shadow-xs">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] shadow-xs">
                       <CreditCard className="h-3.5 w-3.5" strokeWidth={1.9} />
                     </span>
-                    <span className="text-[12px] font-semibold text-[#222222] leading-tight">
+                    <span className="text-[12px] font-semibold text-[#111111] group-hover:text-white leading-tight transition-colors">
                       {copy.tilePayment}
                     </span>
                   </button>
                 </div>
 
-                {/* Extra Live Deals shortcut */}
+                {/* Subtle Nordic green-accented Deals shortcut */}
                 <button
                   type="button"
                   onClick={() =>
@@ -578,9 +625,9 @@ export default function SheinAiSupportWidget() {
                         : "Show current discounts and deals"
                     )
                   }
-                  className="mt-2 w-full flex items-center justify-between rounded-[6px] bg-[#fff5f2] hover:bg-[#ffeae3] border border-[#ffd8cc] px-2.5 py-1.5 text-left transition-colors cursor-pointer"
+                  className="mt-2 w-full flex items-center justify-between rounded-[8px] bg-[#f0fdf7] hover:bg-[#dcfce7] border border-[#bbf7d0] px-3 py-2 text-left transition-colors cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#d9441e]">
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#065f46]">
                     <Tag className="h-3.5 w-3.5" strokeWidth={2} />
                     <span>
                       {language === "sv"
@@ -588,7 +635,7 @@ export default function SheinAiSupportWidget() {
                         : "Current deals & discounts"}
                     </span>
                   </span>
-                  <ChevronRight className="h-3.5 w-3.5 text-[#d9441e]" />
+                  <ChevronRight className="h-3.5 w-3.5 text-[#065f46]" />
                 </button>
               </div>
             </div>
@@ -609,16 +656,16 @@ export default function SheinAiSupportWidget() {
                     }`}
                   >
                     {!isUser && (
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#222222] text-white mb-0.5">
-                        <SheinAiBotIcon className="h-4 w-4" />
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111111] text-white mb-0.5">
+                        <MessageCircle className="h-3.5 w-3.5" strokeWidth={2} />
                       </span>
                     )}
 
                     <div
-                      className={`rounded-[10px] px-3.5 py-2.5 text-[12.5px] leading-relaxed ${
+                      className={`rounded-[12px] px-3.5 py-2.5 text-[12.5px] leading-relaxed ${
                         isUser
-                          ? "bg-[#222222] text-white rounded-br-[2px]"
-                          : "bg-white border border-[#eaeaea] text-[#222222] rounded-bl-[2px]"
+                          ? "bg-[#111111] text-white rounded-br-[3px]"
+                          : "bg-white border border-[#e6e6e4] text-[#18181b] rounded-bl-[3px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
                       }`}
                     >
                       <FormattedChatText text={msg.text} />
@@ -727,7 +774,6 @@ export default function SheinAiSupportWidget() {
                                       fill
                                       sizes="44px"
                                       className="object-cover"
-                                      unoptimized
                                     />
                                   ) : (
                                     <span className="flex h-full w-full items-center justify-center">
@@ -859,13 +905,13 @@ export default function SheinAiSupportWidget() {
             {/* AI Typing Indicator */}
             {thinking && (
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#222222] text-white">
-                  <SheinAiBotIcon className="h-4 w-4" />
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111111] text-white">
+                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={2} />
                 </span>
-                <div className="rounded-[10px] rounded-bl-[2px] border border-[#eaeaea] bg-white px-3.5 py-2.5 flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#888888] animate-bounce [animation-delay:-0.2s]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#888888] animate-bounce [animation-delay:-0.1s]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#888888] animate-bounce" />
+                <div className="rounded-[12px] rounded-bl-[3px] border border-[#e6e6e4] bg-white px-3.5 py-2.5 flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#71717a] animate-bounce [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#71717a] animate-bounce [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#71717a] animate-bounce" />
                 </div>
               </div>
             )}
@@ -874,7 +920,7 @@ export default function SheinAiSupportWidget() {
           </div>
 
           {/* 3. Context-Aware Follow-Up Chips + Human Agent Bar */}
-          <div className="border-t border-[#ebebeb] bg-white px-3 pt-2 pb-1.5 shrink-0">
+          <div className="border-t border-[#e6e6e4] bg-white px-3 pt-2.5 pb-1.5 shrink-0">
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1.5">
               {activeChips.map((chipLabel) => (
                 <button
@@ -882,7 +928,7 @@ export default function SheinAiSupportWidget() {
                   type="button"
                   disabled={thinking}
                   onClick={() => handleSendText(chipLabel)}
-                  className="shrink-0 rounded-full border border-[#e0e0e0] bg-[#fafafa] hover:border-[#222222] hover:bg-white px-2.5 py-1 text-[11px] font-medium text-[#222222] transition-colors cursor-pointer disabled:opacity-50"
+                  className="shrink-0 rounded-full border border-[#d4d4d8] bg-white hover:border-[#111111] hover:bg-[#111111] hover:text-white px-3 py-1 text-[11px] font-medium text-[#18181b] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {chipLabel}
                 </button>
@@ -890,11 +936,11 @@ export default function SheinAiSupportWidget() {
             </div>
 
             {/* Direct links to Human Support & FAQ */}
-            <div className="flex items-center justify-between pt-1 pb-1.5 text-[11px] text-[#666666]">
+            <div className="flex items-center justify-between pt-1 pb-1.5 text-[11px] text-[#52525b]">
               <Link
                 href="/contact"
                 onClick={() => setOpen(false)}
-                className="inline-flex items-center gap-1 font-semibold text-[#222222] hover:text-[#fa6338] transition-colors"
+                className="inline-flex items-center gap-1 font-semibold text-[#111111] hover:text-[#065f46] transition-colors"
               >
                 <Headphones className="h-3.5 w-3.5" />
                 <span>{copy.humanAgent}</span>
@@ -902,7 +948,7 @@ export default function SheinAiSupportWidget() {
               <Link
                 href="/faq"
                 onClick={() => setOpen(false)}
-                className="inline-flex items-center gap-1 hover:text-[#222222] transition-colors"
+                className="inline-flex items-center gap-1 hover:text-[#111111] transition-colors"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
                 <span>{copy.faqLink}</span>
@@ -913,7 +959,7 @@ export default function SheinAiSupportWidget() {
           {/* 4. Chat Input Bar */}
           <form
             onSubmit={handleFormSubmit}
-            className="border-t border-[#efefef] bg-white px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:pb-2.5 flex items-center gap-2 shrink-0"
+            className="border-t border-[#e6e6e4] bg-white px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:pb-2.5 flex items-center gap-2 shrink-0"
           >
             <input
               ref={inputRef}
@@ -921,13 +967,13 @@ export default function SheinAiSupportWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={copy.inputPlaceholder}
-              className="flex-1 min-w-0 h-[38px] rounded-full bg-[#f5f5f5] border border-transparent focus:border-[#222222] focus:bg-white px-3.5 text-[13px] text-[#222222] placeholder-[#888888] outline-none transition-colors"
+              className="flex-1 min-w-0 h-[40px] rounded-full bg-[#f4f4f5] border border-transparent focus:border-[#111111] focus:bg-white px-4 text-[13px] text-[#111111] placeholder-[#71717a] outline-none transition-colors"
             />
             <button
               type="submit"
               disabled={!input.trim() || thinking}
               aria-label={copy.send}
-              className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#222222] hover:bg-[#000000] text-white disabled:bg-[#cccccc] transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full bg-[#111111] hover:bg-black text-white disabled:bg-[#d4d4d8] transition-colors cursor-pointer disabled:cursor-not-allowed shein-tap"
             >
               <Send className="h-4 w-4" strokeWidth={2} />
             </button>

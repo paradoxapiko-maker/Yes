@@ -30,6 +30,7 @@ export default function RegisterPage() {
   const { t } = useLocale();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [couponEmailSent, setCouponEmailSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [passwordValue, setPasswordValue] = useState("");
@@ -42,7 +43,7 @@ export default function RegisterPage() {
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      marketingConsent: true,
+      marketingConsent: false,
     },
   });
 
@@ -68,6 +69,7 @@ export default function RegisterPage() {
         setError(result.error || "Registrering misslyckades");
         return;
       }
+      setCouponEmailSent(Boolean(result.emailSequence?.welcomeSent));
       setSuccess(true);
       setTimeout(() => router.push("/auth/login"), 2000);
     } catch {
@@ -87,6 +89,11 @@ export default function RegisterPage() {
           </h2>
           <p className="mt-1.5 text-[13px] text-[#666666]">
             {t.redirectingToLogin}
+          </p>
+          <p className="mt-3 border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-[12px] leading-relaxed text-[#222222]">
+            {couponEmailSent
+              ? "Vi har skickat ett bekräftelsemejl och din aktuella rabattkupong. Klicka på länken i bekräftelsemejlet för att slutföra registreringen och direkt se dina rabattkuponger och erbjudanden."
+              : "Vi har skickat ett bekräftelsemejl till din e-postadress. Klicka på länken i bekräftelsemejlet för att slutföra registreringen och direkt se dina aktuella rabattkuponger och erbjudanden."}
           </p>
         </div>
       </main>
@@ -291,7 +298,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        {/* Godkännande av marknadsföring via e-post (SHEIN-stil) */}
+        {/* GDPR-samtycke till marknadsföring via e-post (aktivt val, aldrig förkryssat) */}
         <label className="flex items-start gap-2.5 border border-[#ececec] bg-[#fafafa] px-3 py-2.5 cursor-pointer select-none">
           <input
             type="checkbox"
@@ -299,10 +306,12 @@ export default function RegisterPage() {
             {...register("marketingConsent")}
           />
           <span className="text-[11.5px] leading-[1.45] text-[#555555]">
-            Ja, jag godkänner att ta emot välkomstmejl, reklam om nya produkter,
-            aktuella rabatter, kampanjer och personliga påminnelser från{" "}
+            Ja, jag samtycker till att ta emot min aktuella rabattkupong direkt
+            efter registreringen samt varierade erbjudanden och
+            produktrekommendationer från{" "}
             <strong className="font-semibold text-[#222222]">Noweste</strong>{" "}
-            (noreply@noweste.com). Du kan avregistrera dig när som helst.
+            (noreply@noweste.com). Samtycket är frivilligt och kan återkallas
+            när som helst via avregistreringslänken eller ditt konto.
           </span>
         </label>
 

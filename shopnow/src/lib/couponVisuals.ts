@@ -118,6 +118,25 @@ export const COUPON_CAMPAIGN_PROFILES: readonly CouponCampaignProfile[] = [
       "elektronik",
     ],
   },
+  {
+    key: "amber_exclusives",
+    theme: "amber_aurora",
+    categorySlug: null,
+    categoryLabel: "Exklusiva Fynd",
+    kickerLabel: "GULDKUPONG · VIP",
+    offerPath: "/products?sale=true",
+    ctaLabel: "LÅS UPP ERBJUDANDE",
+    imageKeywords: [
+      "guld",
+      "smycke",
+      "väska",
+      "klocka",
+      "accessoar",
+      "parfym",
+      "present",
+      "lyx",
+    ],
+  },
 ];
 
 export function getCouponCampaignProfileByTheme(
@@ -164,11 +183,14 @@ export function pickVariedWelcomeOfferSet(seed: string | number): {
   }
 
   const tierPairs: ReadonlyArray<[CouponTierPercent, CouponTierPercent]> = [
-    [15, 20],
-    [20, 30],
-    [15, 30],
-    [20, 40],
+    [100, 50],
+    [85, 40],
+    [70, 35],
+    [60, 30],
+    [50, 25],
+    [40, 20],
     [30, 15],
+    [95, 45],
   ];
   const [primaryTier, bonusTier] = tierPairs[hash % tierPairs.length];
   const primaryProfile = pickVariedCouponProfile({ seedIndex: hash });
@@ -198,6 +220,7 @@ export function pickCouponShowcaseImage(params: {
   catalog: readonly Product[];
   profile: CouponCampaignProfile;
   excludeUrls?: ReadonlySet<string>;
+  seedIndex?: number;
 }): string | null {
   const exclude = params.excludeUrls ?? new Set<string>();
   const withImage = params.catalog
@@ -233,19 +256,51 @@ export function pickCouponShowcaseImage(params: {
   });
 
   scored.sort((a, b) => b.score - a.score);
+  if (
+    typeof params.seedIndex === "number" &&
+    Number.isFinite(params.seedIndex) &&
+    params.seedIndex > 0 &&
+    scored.length > 1
+  ) {
+    const topScore = scored[0].score;
+    const topBand = scored.filter((entry) => entry.score >= Math.max(0, topScore - 2));
+    const pool = topBand.length > 1 ? topBand : scored.slice(0, Math.min(8, scored.length));
+    return pool[Math.abs(Math.floor(params.seedIndex)) % pool.length]?.url ?? scored[0]?.url ?? null;
+  }
   return scored[0]?.url ?? null;
 }
 
 export interface CouponImageUrlInput {
   code: string;
   discountPercent: number;
-  maxDeductionSek: number;
+  /** Internt fält — skickas aldrig i URL eller bildtext. */
+  maxDeductionSek?: number;
   expiresAt?: string | null;
   campaignLabel?: string | null;
   categoryLabel?: string | null;
   imageUrl?: string | null;
   visualTheme?: CouponVisualTheme | null;
   updatedAt?: string | null;
+}
+
+function resolvePublicEmailBaseUrl(appUrl: string): string {
+  const trimmed = (appUrl || "").trim().replace(/\/+$/, "");
+  if (
+    trimmed &&
+    !/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+      trimmed
+    )
+  ) {
+    return trimmed;
+  }
+  const envPublic = process.env.EMAIL_PUBLIC_URL?.trim();
+  if (envPublic && !/localhost|127\.0\.0\.1/i.test(envPublic)) {
+    return envPublic.replace(/\/+$/, "");
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`.replace(/\/+$/, "");
+  }
+  return "https://nu75-shopnow.vercel.app";
 }
 
 /**
@@ -257,10 +312,9 @@ export function buildCouponImageUrl(
   appUrl: string,
   coupon: CouponImageUrlInput
 ): string {
-  const cleanUrl = appUrl.replace(/\/+$/, "");
+  const cleanUrl = resolvePublicEmailBaseUrl(appUrl);
   const params = new URLSearchParams();
   params.set("p", String(coupon.discountPercent));
-  params.set("d", String(coupon.maxDeductionSek));
   if (coupon.visualTheme) params.set("t", coupon.visualTheme);
   if (coupon.campaignLabel) params.set("l", coupon.campaignLabel.slice(0, 48));
   if (coupon.categoryLabel) params.set("cat", coupon.categoryLabel.slice(0, 32));
@@ -271,6 +325,27 @@ export function buildCouponImageUrl(
   if (coupon.updatedAt) params.set("v", coupon.updatedAt);
 
   return `${cleanUrl}/api/coupons/image/${encodeURIComponent(coupon.code.toUpperCase())}?${params.toString()}`;
+}
+
+/**
+ * Bygger URL:en till den dynamiska nedräknings-GIF:en (/api/coupons/countdown/[code]).
+ * Räknar ned i realtid mot kupongens faktiska sluttid och visar tydligt när
+ * kampanjen har löpt ut.
+ */
+export function buildCouponCountdownUrl(
+  appUrl: string,
+  coupon: {
+    code: string;
+    expiresAt?: string | null;
+    label?: string | null;
+  }
+): string {
+  const cleanUrl = resolvePublicEmailBaseUrl(appUrl);
+  const params = new URLSearchParams();
+  if (coupon.expiresAt) params.set("exp", coupon.expiresAt);
+  if (coupon.label) params.set("label", coupon.label.slice(0, 24));
+  const qs = params.toString();
+  return `${cleanUrl}/api/coupons/countdown/${encodeURIComponent(coupon.code.toUpperCase())}${qs ? `?${qs}` : ""}`;
 }
 
 /**
@@ -285,7 +360,7 @@ export function buildCouponOfferUrl(
     destination?: "offer" | "cart" | "checkout";
   }
 ): string {
-  const cleanUrl = appUrl.replace(/\/+$/, "");
+  const cleanUrl = resolvePublicEmailBaseUrl(appUrl);
   const cleanCode = code.trim().toUpperCase();
   const destination = options?.destination ?? "offer";
 

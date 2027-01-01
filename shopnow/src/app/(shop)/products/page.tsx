@@ -8,7 +8,9 @@ import { toCompactProductCard } from "@/lib/productProjection";
 import { T, TCat } from "@/components/ui/T";
 import Link from "next/link";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
+
+const INITIAL_PRODUCTS_BATCH = 40;
 
 interface ProductsPageProps {
   searchParams: Promise<{
@@ -30,10 +32,20 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     }).catch(() => []),
     getCategoriesServer().catch(() => []),
   ]);
-  const products = diversifyProducts(rawProducts, {
+  const diversifiedProducts = diversifyProducts(rawProducts, {
     granularity: category ? "fine" : "broad",
     windowSize: 4,
-  }).map((p) => toCompactProductCard(p));
+  });
+  const totalProductCount = diversifiedProducts.length;
+  const products = diversifiedProducts
+    .slice(0, INITIAL_PRODUCTS_BATCH)
+    .map((p) => toCompactProductCard(p));
+  const remoteQuery = {
+    category: category || undefined,
+    sort: sort || undefined,
+    featured: featured === "true",
+    sale: sale === "true",
+  };
   const activeCategory = categories.find(c => c.slug === category);
   const cardSection: ProductCardSection =
     sale === "true"
@@ -154,7 +166,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                 )}
               </h1>
               <span className="text-xs text-[#767676]">
-                {products.length} <T k="productsWord" />
+                {totalProductCount} <T k="productsWord" />
               </span>
             </div>
 
@@ -165,7 +177,12 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                 </div>
               }
             >
-              <ProductGrid products={products} section={cardSection} />
+              <ProductGrid
+                products={products}
+                totalCount={totalProductCount}
+                remoteQuery={remoteQuery}
+                section={cardSection}
+              />
             </Suspense>
           </div>
         </div>

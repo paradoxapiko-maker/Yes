@@ -61,6 +61,11 @@ export default function SearchResultsClient({
   const router = useRouter();
   const { t, translateCategory } = useLocale();
   const [query, setQuery] = useState(initialQuery);
+  const [fetchedProducts, setFetchedProducts] = useState<Product[]>(allProducts);
+  const [fetchedForQuery, setFetchedForQuery] = useState<string>(
+    initialQuery.trim().toLowerCase()
+  );
+  const [isSearching, setIsSearching] = useState(false);
   const [sort, setSort] = useState<SortKey>("recommended");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -75,11 +80,15 @@ export default function SearchResultsClient({
   });
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
 
-  // Synka lokal söksträng när URL:en (?q=...) ändras utifrån (t.ex. via Navbar)
+  // Synka lokal söksträng och server-filtrerade produkter när URL:en (?q=...) ändras utifrån
   const [prevInitial, setPrevInitial] = useState(initialQuery);
-  if (initialQuery !== prevInitial) {
+  const [prevAllProducts, setPrevAllProducts] = useState(allProducts);
+  if (initialQuery !== prevInitial || allProducts !== prevAllProducts) {
     setPrevInitial(initialQuery);
+    setPrevAllProducts(allProducts);
     setQuery(initialQuery);
+    setFetchedProducts(allProducts);
+    setFetchedForQuery(initialQuery.trim().toLowerCase());
   }
 
   // Spara aktuell sökning i tidigare sökningar
@@ -89,17 +98,58 @@ export default function SearchResultsClient({
     saveRecentSearch(trimmed);
   }, [initialQuery]);
 
+  // Hämta server-filtrerade produkter när användaren ändrar söktexten direkt på sidan
+  useEffect(() => {
+    const trimmed = query.trim();
+    const lower = trimmed.toLowerCase();
+    if (!lower || lower === fetchedForQuery) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const res = await fetch(
+          `/api/products?q=${encodeURIComponent(trimmed)}&limit=240&compact=1`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as Product[];
+        if (!controller.signal.aborted) {
+          setFetchedProducts(Array.isArray(data) ? data : []);
+          setFetchedForQuery(lower);
+        }
+      } catch {
+        // Ignorera avbrutna förfrågningar
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, fetchedForQuery]);
+
+  const queryPendingFetch =
+    query.trim().length > 0 &&
+    query.trim().toLowerCase() !== fetchedForQuery;
+
   // Basmatchning (samma befintliga söklogik: namn + beskrivning + kategori)
   const baseMatches = useMemo(() => {
     const lower = query.trim().toLowerCase();
     if (!lower) return [];
-    return allProducts.filter(
+    return fetchedProducts.filter(
       (p) =>
         p.name.toLowerCase().includes(lower) ||
         (p.description?.toLowerCase().includes(lower) ?? false) ||
         (p.category?.name.toLowerCase().includes(lower) ?? false)
     );
-  }, [allProducts, query]);
+  }, [fetchedProducts, query]);
 
   // Kategorier som förekommer bland sökresultaten
   const availableCategories = useMemo(() => {
@@ -462,7 +512,11 @@ export default function SearchResultsClient({
               </span>
             </div>
 
-            {baseMatches.length === 0 ? (
+            {(isSearching || queryPendingFetch) && baseMatches.length === 0 ? (
+              <div className="py-12 text-center text-sm text-[#767676]">
+                {t.searchPlaceholder}...
+              </div>
+            ) : baseMatches.length === 0 ? (
               /* SHEIN.com tomt sökresultat (Desktop & Mobil) */
               <SheinEmptyProductsState
                 title={t.noProductsFound}

@@ -21,6 +21,7 @@ export type EmailRequestType =
   | "welcome"
   | "registration_confirmation"
   | "coupon_campaign"
+  | "abandoned_cart"
   | "new_arrivals"
   | "promotions"
   | "personal_reminder"
@@ -70,6 +71,17 @@ export interface EmailHistorySnapshot {
   recentPromoCodes: Set<string>;
   lastDiscountSentAt: string | null;
   sendsSinceLastDiscount: number;
+  /** Senaste utskickstidpunkt (ms) per produkt-ID för att prioritera minst nyligen visade produkter. */
+  productLastSentAt?: ReadonlyMap<string, number>;
+  /** Produkt-ID:n som skickades i allra senaste utskicket (undviks alltid i direkt efterföljande utskick). */
+  lastDispatchProductIds?: ReadonlySet<string>;
+}
+
+export interface CustomerInterestSignals {
+  preferredCategorySlugs?: readonly string[];
+  viewedProductIds?: readonly string[];
+  purchasedCategorySlugs?: readonly string[];
+  purchasedProductIds?: readonly string[];
 }
 
 export interface SelectRecommendationsInput {
@@ -77,12 +89,17 @@ export interface SelectRecommendationsInput {
   catalog: readonly Product[];
   popularCounts?: ReadonlyMap<string, number>;
   history?: EmailHistorySnapshot;
+  customerInterest?: CustomerInterestSignals;
   desiredCount?: number;
   promoCode?: string;
   discountBadge?: string;
   nowMs?: number;
   preferVariationIndex?: number;
   excludeProductIds?: ReadonlySet<string>;
+  /** Valfri kategorislug från aktiv rabattkupong för extra relevans i produkturvalet. */
+  couponCategorySlug?: string | null;
+  /** Valfri lista med produkt-ID:n som en produktbegränsad rabattkupong gäller för. */
+  allowedProductIds?: readonly string[];
 }
 
 export interface SelectRecommendationsResult {
@@ -314,7 +331,7 @@ function buildCopyVariants(
         key: "disc_flash",
         subject: `${dynamicSaving} på utvalda favoriter hos Noweste`,
         preheader: `${dynamicSaving} på riktiga kampanjvaror i lager just nu.`,
-        heroBg: "linear-gradient(125deg,#fa6338 0%,#e21882 100%)",
+        heroBg: "#111111",
         heroTag: cleanBadge || "UTVALDA ERBJUDANDEN",
         heroTitle: dynamicSaving.toUpperCase(),
         heroSubtitle:
@@ -329,7 +346,7 @@ function buildCopyVariants(
         key: "disc_curated",
         subject: `Veckans utvalda prissänkningar – ${dynamicSaving}`,
         preheader: "Begränsat urval med aktuella rabatter från Nowestes sortiment.",
-        heroBg: "linear-gradient(135deg,#111111 0%,#fa6338 100%)",
+        heroBg: "#111111",
         heroTag: cleanBadge || "KAMPANJURVAL",
         heroTitle: "RÄTT PRIS PÅ RÄTT FAVORITER",
         heroSubtitle:
@@ -344,7 +361,7 @@ function buildCopyVariants(
         key: "disc_weekend",
         subject: `Extra bra priser idag: ${dynamicSaving} hos Noweste`,
         preheader: "Ta en titt på våra aktuella prissänkningar innan favoriterna tar slut.",
-        heroBg: "linear-gradient(135deg,#7c2d12 0%,#ea580c 100%)",
+        heroBg: "#111111",
         heroTag: cleanBadge || "AKTUELLA PRISSÄNKNINGAR",
         heroTitle: "PASSA PÅ MEDAN LAGRET RÄCKER",
         heroSubtitle:
@@ -364,7 +381,7 @@ function buildCopyVariants(
         key: "new_fresh",
         subject: "Nyheter hos Noweste — Upptäck det senaste i butiken",
         preheader: "Fräscha nyheter från flera kategorier har landat hos Noweste.",
-        heroBg: "linear-gradient(135deg,#4c1d95 0%,#7c3aed 100%)",
+        heroBg: "#ffffff",
         heroTag: "NYINKOMMET",
         heroTitle: "SENASTE NYHETERNA JUST NU",
         heroSubtitle:
@@ -379,7 +396,7 @@ function buildCopyVariants(
         key: "new_drop",
         subject: "Nytt i lager: Säsongens färskaste favoriter",
         preheader: "Kika in på de senaste produkterna innan de blir utsålda.",
-        heroBg: "linear-gradient(135deg,#0f172a 0%,#4f46e5 100%)",
+        heroBg: "#ffffff",
         heroTag: "NYTT SLÄPP",
         heroTitle: "FRÄSCHA FAVORITER I LAGER",
         heroSubtitle:
@@ -394,7 +411,7 @@ function buildCopyVariants(
         key: "new_style",
         subject: "Har du sett veckans nyheter hos Noweste?",
         preheader: "Inspiration från flera kategorier i vårt senaste sortiment.",
-        heroBg: "linear-gradient(135deg,#1f2937 0%,#6d28d9 100%)",
+        heroBg: "#ffffff",
         heroTag: "SENASTE INSPIRATIONEN",
         heroTitle: "NYTT & INSPIRERANDE",
         heroSubtitle:
@@ -414,7 +431,7 @@ function buildCopyVariants(
         key: "pop_bestsellers",
         subject: "Populärt just nu hos Noweste — Favoriterna alla kollar på",
         preheader: "Se en varierad mix av våra mest populära produkter just nu.",
-        heroBg: "linear-gradient(135deg,#0f766e 0%,#0891b2 100%)",
+        heroBg: "#ffffff",
         heroTag: "POPULÄRT JUST NU",
         heroTitle: "KUNDERNAS FAVORITER",
         heroSubtitle:
@@ -429,7 +446,7 @@ function buildCopyVariants(
         key: "pop_trending",
         subject: "Veckans mest omtyckta produkter i butiken",
         preheader: "Trendande produkter från olika kategorier hos Noweste.",
-        heroBg: "linear-gradient(135deg,#111827 0%,#0f766e 100%)",
+        heroBg: "#ffffff",
         heroTag: "TRENDING",
         heroTitle: "DET MEST EFTERFRÅGADE",
         heroSubtitle:
@@ -444,7 +461,7 @@ function buildCopyVariants(
         key: "pop_editors",
         subject: "Upptäck favoriterna som sticker ut hos Noweste",
         preheader: "Varierade storsäljare och trendande val från hela sortimentet.",
-        heroBg: "linear-gradient(135deg,#1e3a5f 0%,#0ea5e9 100%)",
+        heroBg: "#ffffff",
         heroTag: "REDAKTIONENS VAL",
         heroTitle: "STILSÄKRA FAVORITER",
         heroSubtitle:
@@ -464,7 +481,7 @@ function buildCopyVariants(
       key: "rec_curated",
       subject: "Handplockat för dig från Noweste",
       preheader: "Varierade produktrekommendationer ur Nowestes aktuella sortiment.",
-      heroBg: "linear-gradient(135deg,#111111 0%,#2d2d2d 100%)",
+      heroBg: "#ffffff",
       heroTag: "UTVALT FÖR DIG",
       heroTitle: "INSPIRATION & REKOMMENDATIONER",
       heroSubtitle:
@@ -479,7 +496,7 @@ function buildCopyVariants(
       key: "rec_mix",
       subject: "Dagens inspiration: Nya produktförslag från Noweste",
       preheader: "En varierad blandning av stil, funktion och vardagsfavoriter.",
-      heroBg: "linear-gradient(135deg,#27272a 0%,#52525b 100%)",
+      heroBg: "#ffffff",
       heroTag: "DAGENS MIX",
       heroTitle: "NÅGOT NYTT ATT UPPTÄCKA",
       heroSubtitle:
@@ -494,7 +511,7 @@ function buildCopyVariants(
       key: "rec_style",
       subject: "Utforska en ny mix av favoriter hos Noweste",
       preheader: "Våra senaste produktförslag anpassade för variation och relevans.",
-      heroBg: "linear-gradient(135deg,#18181b 0%,#3f3f46 100%)",
+      heroBg: "#ffffff",
       heroTag: "PERSONLIG MIX",
       heroTitle: "FRÄSCHA FÖRSLAG I BUTIKEN",
       heroSubtitle:
@@ -518,6 +535,8 @@ function emptyHistory(): EmailHistorySnapshot {
     recentPromoCodes: new Set<string>(),
     lastDiscountSentAt: null,
     sendsSinceLastDiscount: Number.POSITIVE_INFINITY,
+    productLastSentAt: new Map<string, number>(),
+    lastDispatchProductIds: new Set<string>(),
   };
 }
 
@@ -525,13 +544,16 @@ function emptyHistory(): EmailHistorySnapshot {
  * Loads recent email send history from `email_campaigns` and `email_product_history`
  * to enforce discount cooldowns and avoid repeating products, offers, or layouts.
  *
- * Inputs: `recipientKey` (`"__global__"` for campaigns or user id/email), optional `nowMs`.
+ * Inputs: `recipientKey` (`"__global__"` for campaigns or user id/email), optional `nowMs`,
+ * optional `additionalRecipientKeys` (e.g. `["__global__"]` so broadcast sends are also
+ * remembered for an individual recipient).
  * Output: `EmailHistorySnapshot`.
  * Failure modes: returns an empty history snapshot if tables cannot be read.
  */
 export async function loadEmailHistorySnapshot(
   recipientKey = "__global__",
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  options?: { additionalRecipientKeys?: readonly string[] }
 ): Promise<EmailHistorySnapshot> {
   try {
     await ensureEmailProductHistoryTable();
@@ -543,16 +565,25 @@ export async function loadEmailHistorySnapshot(
       nowMs - PROMO_REPEAT_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
     ).toISOString();
 
+    const keys = Array.from(
+      new Set(
+        [recipientKey, ...(options?.additionalRecipientKeys ?? [])]
+          .map((k) => k.trim())
+          .filter(Boolean)
+      )
+    );
+    const keyPlaceholders = keys.map(() => "?").join(", ");
+
     const [prodRes, campRes] = await Promise.all([
       db.execute({
         sql: `
           SELECT product_id, product_slug, theme, layout_variant, copy_variant, is_discounted, promo_code, sent_at
           FROM email_product_history
-          WHERE recipient_key = ? AND sent_at >= ?
+          WHERE recipient_key IN (${keyPlaceholders}) AND sent_at >= ?
           ORDER BY sent_at DESC
-          LIMIT 200
+          LIMIT 300
         `,
-        args: [recipientKey, productCutoffIso],
+        args: [...keys, productCutoffIso],
       }),
       db.execute({
         sql: `
@@ -571,17 +602,36 @@ export async function loadEmailHistorySnapshot(
     const recentThemes: EmailContentTheme[] = [];
     const recentLayoutVariants: EmailLayoutVariant[] = [];
     const recentCopyVariants: string[] = [];
+    const productLastSentAt = new Map<string, number>();
+    const lastDispatchProductIds = new Set<string>();
+    let latestBatchTimestamp: string | null = null;
 
     for (const row of prodRes.rows) {
       const pid = String(row.product_id ?? "").trim();
       const slug = String(row.product_slug ?? "").trim();
       const sentAt = String(row.sent_at ?? "");
+      const sentMs = Date.parse(sentAt);
       const promo =
         typeof row.promo_code === "string" && row.promo_code.trim()
           ? row.promo_code.trim().toUpperCase()
           : null;
 
-      if (pid) recentProductIds.add(pid);
+      if (sentAt && latestBatchTimestamp === null) {
+        latestBatchTimestamp = sentAt;
+      }
+
+      if (pid) {
+        recentProductIds.add(pid);
+        if (Number.isFinite(sentMs)) {
+          const prev = productLastSentAt.get(pid);
+          if (prev === undefined || sentMs > prev) {
+            productLastSentAt.set(pid, sentMs);
+          }
+        }
+        if (latestBatchTimestamp && sentAt === latestBatchTimestamp) {
+          lastDispatchProductIds.add(pid);
+        }
+      }
       if (slug) recentProductSlugs.add(slug);
       if (promo && sentAt >= promoCutoffIso) recentPromoCodes.add(promo);
     }
@@ -654,6 +704,8 @@ export async function loadEmailHistorySnapshot(
       recentPromoCodes,
       lastDiscountSentAt,
       sendsSinceLastDiscount,
+      productLastSentAt,
+      lastDispatchProductIds,
     };
   } catch (error) {
     console.error("Failed to load email history snapshot:", error);
@@ -854,14 +906,199 @@ function pickNextAutoTheme(params: {
   };
 }
 
+function scoreProductForCustomerInterest(
+  product: Product,
+  interest?: CustomerInterestSignals,
+  popularCounts?: ReadonlyMap<string, number>,
+  couponContext?: {
+    couponCategorySlug?: string | null;
+    allowedProductIds?: ReadonlySet<string>;
+  }
+): number {
+  let score = 0;
+  const catSlug = product.category?.slug?.trim().toLowerCase() ?? "";
+
+  if (
+    couponContext?.allowedProductIds &&
+    couponContext.allowedProductIds.has(product.id)
+  ) {
+    score += 20;
+  }
+
+  if (
+    couponContext?.couponCategorySlug &&
+    catSlug &&
+    catSlug === couponContext.couponCategorySlug.trim().toLowerCase()
+  ) {
+    score += 6;
+  }
+
+  if (interest) {
+    const preferredCats = interest.preferredCategorySlugs ?? [];
+    const catRank = preferredCats.indexOf(catSlug);
+    if (catRank >= 0) {
+      score += Math.max(12 - catRank * 2, 4);
+    }
+
+    const viewedIds = interest.viewedProductIds ?? [];
+    const viewRank = viewedIds.indexOf(product.id);
+    if (viewRank >= 0) {
+      score += Math.max(10 - viewRank, 3);
+    }
+
+    const purchasedCats = interest.purchasedCategorySlugs ?? [];
+    if (catSlug && purchasedCats.includes(catSlug)) {
+      score += 5;
+    }
+  }
+
+  if (popularCounts) {
+    score += Math.min(popularCounts.get(product.id) ?? 0, 10) * 0.5;
+  }
+  if (product.is_featured === 1) {
+    score += 1;
+  }
+  if (getVerifiedDiscountInfo(product).isDiscounted) {
+    score += 0.75;
+  }
+
+  return score;
+}
+
+/**
+ * Roterar en redan rankad och kategorivarierad produktlista baserat på `variationIndex`
+ * så att på varandra följande utskick eller förhandsvisningar alltid lyfter fram olika
+ * relevanta produkter i stället för att visa samma topp-produkter varje gång.
+ */
+function rotateForVariation(
+  items: readonly Product[],
+  desiredCount: number,
+  variationIndex?: number
+): Product[] {
+  if (
+    items.length <= desiredCount ||
+    typeof variationIndex !== "number" ||
+    !Number.isFinite(variationIndex) ||
+    variationIndex <= 0
+  ) {
+    return [...items];
+  }
+  const offset = (Math.floor(variationIndex) * desiredCount) % items.length;
+  if (offset === 0) return [...items];
+  return [...items.slice(offset), ...items.slice(0, offset)];
+}
+
+/**
+ * När hela katalogen redan har visats inom historikfönstret ordnas tidigare visade
+ * produkter med minst nyligen skickade produkter först, och produkter från det allra
+ * senaste utskicket sist, så två utskick i rad aldrig visar samma produkter.
+ */
+function orderSeenLeastRecentlyUsed(
+  seen: readonly Product[],
+  history: EmailHistorySnapshot,
+  scoreFn: (product: Product) => number,
+  variationIndex?: number
+): Product[] {
+  if (seen.length <= 1) return [...seen];
+
+  const lastBatch = history.lastDispatchProductIds;
+  const lastSentMap = history.productLastSentAt;
+
+  const sorted = sortByImagePreference(seen).sort((a, b) => {
+    const aInLast = lastBatch?.has(a.id) ? 1 : 0;
+    const bInLast = lastBatch?.has(b.id) ? 1 : 0;
+    if (aInLast !== bInLast) return aInLast - bInLast;
+
+    const aSent = lastSentMap?.get(a.id) ?? 0;
+    const bSent = lastSentMap?.get(b.id) ?? 0;
+    if (aSent !== bSent) return aSent - bSent;
+
+    return scoreFn(b) - scoreFn(a);
+  });
+
+  if (
+    (!lastSentMap || lastSentMap.size === 0) &&
+    typeof variationIndex === "number" &&
+    variationIndex > 0
+  ) {
+    return rotateForVariation(sorted, Math.min(4, sorted.length), variationIndex);
+  }
+  return sorted;
+}
+
+function diversifyPreservingRank(
+  ranked: readonly Product[],
+  desiredCount: number
+): Product[] {
+  if (ranked.length <= 1) return [...ranked];
+  const picked: Product[] = [];
+  const pickedIds = new Set<string>();
+  const usedCategories = new Set<string>();
+
+  // Första varvet: ta högsta poäng per unik kategori i exakt prioritetsordning
+  for (const product of ranked) {
+    if (picked.length >= desiredCount) break;
+    if (pickedIds.has(product.id)) continue;
+    const catKey = (
+      product.category?.slug ||
+      product.category?.name ||
+      "ovrigt"
+    )
+      .trim()
+      .toLowerCase();
+    if (!usedCategories.has(catKey)) {
+      picked.push(product);
+      pickedIds.add(product.id);
+      usedCategories.add(catKey);
+    }
+  }
+
+  // Andra varvet: fyll resterande platser i prioritetsordning om färre unika kategorier finns
+  for (const product of ranked) {
+    if (picked.length >= desiredCount) break;
+    if (pickedIds.has(product.id)) continue;
+    picked.push(product);
+    pickedIds.add(product.id);
+  }
+
+  return picked;
+}
+
+function pickVariedRankedSlice(
+  ranked: readonly Product[],
+  desiredCount: number,
+  variationIndex?: number
+): Product[] {
+  if (ranked.length === 0) return [];
+  if (
+    typeof variationIndex === "number" &&
+    Number.isFinite(variationIndex) &&
+    variationIndex > 0 &&
+    ranked.length > desiredCount
+  ) {
+    const fullDiversified = diversifyPreservingRank(ranked, ranked.length);
+    const rotated = rotateForVariation(
+      fullDiversified,
+      desiredCount,
+      variationIndex
+    );
+    return diversifyPreservingRank(rotated, desiredCount);
+  }
+  return diversifyPreservingRank(ranked, desiredCount);
+}
+
 function selectProductsForTheme(params: {
   theme: EmailContentTheme;
   eligibleCatalog: readonly Product[];
   discountedProducts: readonly Product[];
   popularCounts: ReadonlyMap<string, number>;
   history: EmailHistorySnapshot;
+  customerInterest?: CustomerInterestSignals;
   desiredCount: number;
   nowMs: number;
+  preferVariationIndex?: number;
+  couponCategorySlug?: string | null;
+  allowedProductIds?: readonly string[];
 }): Product[] {
   const {
     theme,
@@ -869,9 +1106,22 @@ function selectProductsForTheme(params: {
     discountedProducts,
     popularCounts,
     history,
+    customerInterest,
     desiredCount,
     nowMs,
+    preferVariationIndex,
+    couponCategorySlug,
+    allowedProductIds,
   } = params;
+
+  const allowedSet =
+    allowedProductIds && allowedProductIds.length > 0
+      ? new Set(allowedProductIds.map((id) => id.trim()).filter(Boolean))
+      : undefined;
+  const couponContext = {
+    couponCategorySlug: couponCategorySlug?.trim() || null,
+    allowedProductIds: allowedSet,
+  };
 
   const nonDiscounted = eligibleCatalog.filter(
     (p) => !getVerifiedDiscountInfo(p).isDiscounted
@@ -881,21 +1131,25 @@ function selectProductsForTheme(params: {
 
   if (theme === "discounts") {
     const { fresh, seen } = splitFreshAndSeen(discountedProducts, history);
+    const discountScore = (p: Product) =>
+      (getVerifiedDiscountInfo(p).discountPercent ?? 0) +
+      (allowedSet?.has(p.id) ? 50 : 0);
     const orderedFresh = sortByImagePreference(fresh).sort(
-      (a, b) =>
-        (getVerifiedDiscountInfo(b).discountPercent ?? 0) -
-        (getVerifiedDiscountInfo(a).discountPercent ?? 0)
+      (a, b) => discountScore(b) - discountScore(a)
     );
-    const orderedSeen = sortByImagePreference(seen).sort(
-      (a, b) =>
-        (getVerifiedDiscountInfo(b).discountPercent ?? 0) -
-        (getVerifiedDiscountInfo(a).discountPercent ?? 0)
+    const orderedSeen = orderSeenLeastRecentlyUsed(
+      seen,
+      history,
+      discountScore,
+      preferVariationIndex
     );
-    const combined = [
-      ...diversifyProducts(orderedFresh, { granularity: "broad", windowSize: 3 }),
-      ...diversifyProducts(orderedSeen, { granularity: "broad", windowSize: 3 }),
-    ];
-    return combined.slice(0, desiredCount);
+    const freshDiv = rotateForVariation(
+      diversifyProducts(orderedFresh, { granularity: "broad", windowSize: 3 }),
+      desiredCount,
+      preferVariationIndex
+    );
+    const seenDiv = diversifyPreservingRank(orderedSeen, desiredCount);
+    return [...freshDiv, ...seenDiv].slice(0, desiredCount);
   }
 
   if (theme === "new_arrivals") {
@@ -910,14 +1164,23 @@ function selectProductsForTheme(params: {
     const basePool =
       trulyRecent.length >= desiredCount ? trulyRecent : recentFirst.slice(0, 80);
     const { fresh, seen } = splitFreshAndSeen(basePool, history);
-    const prioritizedFresh = diversifyProducts(sortByImagePreference(fresh), {
-      granularity: "broad",
-      windowSize: 4,
-    });
-    const prioritizedSeen = diversifyProducts(sortByImagePreference(seen), {
-      granularity: "broad",
-      windowSize: 4,
-    });
+    const prioritizedFresh = rotateForVariation(
+      diversifyProducts(sortByImagePreference(fresh), {
+        granularity: "broad",
+        windowSize: 4,
+      }),
+      desiredCount,
+      preferVariationIndex
+    );
+    const prioritizedSeen = diversifyPreservingRank(
+      orderSeenLeastRecentlyUsed(
+        seen,
+        history,
+        (p) => Date.parse(p.created_at) || 0,
+        preferVariationIndex
+      ),
+      desiredCount
+    );
     return [...prioritizedFresh, ...prioritizedSeen].slice(0, desiredCount);
   }
 
@@ -932,27 +1195,137 @@ function selectProductsForTheme(params: {
     });
     const topSlice = ranked.slice(0, Math.max(desiredCount * 10, 60));
     const { fresh, seen } = splitFreshAndSeen(topSlice, history);
-    const freshDiv = diversifyProducts(sortByImagePreference(fresh), {
-      granularity: "broad",
-      windowSize: 4,
-    });
-    const seenDiv = diversifyProducts(sortByImagePreference(seen), {
-      granularity: "broad",
-      windowSize: 4,
-    });
+    if (popularCounts.size > 0) {
+      const freshPicked = pickVariedRankedSlice(
+        sortByImagePreference(fresh),
+        desiredCount,
+        preferVariationIndex
+      );
+      if (freshPicked.length >= desiredCount) return freshPicked;
+      const seenOrdered = orderSeenLeastRecentlyUsed(
+        seen,
+        history,
+        (p) => popularCounts.get(p.id) ?? 0,
+        preferVariationIndex
+      );
+      const seenPicked = diversifyPreservingRank(
+        seenOrdered,
+        desiredCount - freshPicked.length
+      );
+      return [...freshPicked, ...seenPicked].slice(0, desiredCount);
+    }
+    const freshDiv = rotateForVariation(
+      diversifyProducts(sortByImagePreference(fresh), {
+        granularity: "broad",
+        windowSize: 4,
+      }),
+      desiredCount,
+      preferVariationIndex
+    );
+    const seenDiv = diversifyPreservingRank(
+      orderSeenLeastRecentlyUsed(
+        seen,
+        history,
+        (p) => p.is_featured ?? 0,
+        preferVariationIndex
+      ),
+      desiredCount
+    );
     return [...freshDiv, ...seenDiv].slice(0, desiredCount);
   }
 
-  // recommendations
+  // recommendations: prioritera kundens intressen, kupongens relevans och tidigare aktivitet,
+  // men variera alltid urvalet och undvik nyligen skickade produkter
+  const hasPersonalSignals = Boolean(
+    (customerInterest &&
+      ((customerInterest.preferredCategorySlugs?.length ?? 0) > 0 ||
+        (customerInterest.viewedProductIds?.length ?? 0) > 0 ||
+        (customerInterest.purchasedCategorySlugs?.length ?? 0) > 0)) ||
+      Boolean(couponContext.couponCategorySlug) ||
+      Boolean(couponContext.allowedProductIds && couponContext.allowedProductIds.size > 0)
+  );
+
   const { fresh, seen } = splitFreshAndSeen(standardPool, history);
-  const freshDiv = diversifyProducts(sortByImagePreference(fresh), {
-    granularity: "broad",
-    windowSize: 4,
-  });
-  const seenDiv = diversifyProducts(sortByImagePreference(seen), {
-    granularity: "broad",
-    windowSize: 4,
-  });
+
+  if (hasPersonalSignals) {
+    const interestScore = (p: Product) =>
+      scoreProductForCustomerInterest(
+        p,
+        customerInterest,
+        popularCounts,
+        couponContext
+      );
+    const rankByInterest = (items: Product[]) =>
+      sortByImagePreference(items).sort(
+        (a, b) => interestScore(b) - interestScore(a)
+      );
+    const freshPicked = pickVariedRankedSlice(
+      rankByInterest(fresh),
+      desiredCount,
+      preferVariationIndex
+    );
+    if (freshPicked.length >= desiredCount) return freshPicked;
+    const seenOrdered = orderSeenLeastRecentlyUsed(
+      seen,
+      history,
+      interestScore,
+      preferVariationIndex
+    );
+    const seenPicked = diversifyPreservingRank(
+      seenOrdered,
+      desiredCount - freshPicked.length
+    );
+    return [...freshPicked, ...seenPicked].slice(0, desiredCount);
+  }
+
+  // Fallback när kunddata saknas: prioritera populära produkter och utvalda favoriter med variation
+  if (popularCounts.size > 0) {
+    const popScore = (p: Product) =>
+      (popularCounts.get(p.id) ?? 0) * 2 + (p.is_featured ?? 0);
+    const rankByPopularity = (items: Product[]) =>
+      sortByImagePreference(items).sort((a, b) => {
+        const popDiff = (popularCounts.get(b.id) ?? 0) - (popularCounts.get(a.id) ?? 0);
+        if (popDiff !== 0) return popDiff;
+        const featDiff = (b.is_featured ?? 0) - (a.is_featured ?? 0);
+        if (featDiff !== 0) return featDiff;
+        return 0;
+      });
+    const freshPicked = pickVariedRankedSlice(
+      rankByPopularity(fresh),
+      desiredCount,
+      preferVariationIndex
+    );
+    if (freshPicked.length >= desiredCount) return freshPicked;
+    const seenOrdered = orderSeenLeastRecentlyUsed(
+      seen,
+      history,
+      popScore,
+      preferVariationIndex
+    );
+    const seenPicked = diversifyPreservingRank(
+      seenOrdered,
+      desiredCount - freshPicked.length
+    );
+    return [...freshPicked, ...seenPicked].slice(0, desiredCount);
+  }
+
+  const freshDiv = rotateForVariation(
+    diversifyProducts(sortByImagePreference(fresh), {
+      granularity: "broad",
+      windowSize: 4,
+    }),
+    desiredCount,
+    preferVariationIndex
+  );
+  const seenDiv = diversifyPreservingRank(
+    orderSeenLeastRecentlyUsed(
+      seen,
+      history,
+      (p) => p.is_featured ?? 0,
+      preferVariationIndex
+    ),
+    desiredCount
+  );
   return [...freshDiv, ...seenDiv].slice(0, desiredCount);
 }
 
@@ -1016,6 +1389,7 @@ export function selectEmailRecommendations(
     case "welcome":
     case "registration_confirmation":
     case "coupon_campaign":
+    case "abandoned_cart":
     case "login_member":
     case "post_purchase":
       resolvedTheme = "recommendations";
@@ -1062,8 +1436,12 @@ export function selectEmailRecommendations(
     discountedProducts,
     popularCounts,
     history,
+    customerInterest: input.customerInterest,
     desiredCount,
     nowMs,
+    preferVariationIndex: input.preferVariationIndex,
+    couponCategorySlug: input.couponCategorySlug,
+    allowedProductIds: input.allowedProductIds,
   });
 
   const maxDiscountPercent = showDiscounts

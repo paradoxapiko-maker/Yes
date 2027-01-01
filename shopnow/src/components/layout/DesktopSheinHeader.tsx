@@ -79,8 +79,9 @@ export default function DesktopSheinHeader({
     if (headerHidden && megaOpen) setMegaOpen(false);
   }
 
-  // Hämta lättviktig server-beräknad miniatyrkarta över 100 % av katalogen (~8 KB)
+  // Hämta lättviktig server-beräknad miniatyrkarta först när användaren öppnar megamenyn
   useEffect(() => {
+    if (!megaOpen) return;
     let active = true;
     loadCategoryThumbnails().then((data) => {
       if (active && data) setThumbnails(data);
@@ -331,7 +332,6 @@ export default function DesktopSheinHeader({
                                 fill
                                 sizes="50px"
                                 className="object-cover"
-                                unoptimized
                               />
                             ) : (
                               <span className="absolute inset-0 flex items-center justify-center">
@@ -423,7 +423,21 @@ export default function DesktopSheinHeader({
             </Link>
 
             <div className="invisible opacity-0 translate-y-1 group-hover/support:visible group-hover/support:opacity-100 group-hover/support:translate-y-0 transition-all duration-150 absolute right-0 top-full pt-1.5 z-50">
-              <div className="w-[196px] bg-white border border-[#ebebeb] shadow-[0_8px_28px_rgba(0,0,0,0.12)] py-2 text-[13px] text-[#222222]">
+              <div className="w-[210px] bg-white border border-[#ebebeb] shadow-[0_8px_28px_rgba(0,0,0,0.12)] py-2 text-[13px] text-[#222222]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(new Event("noweste:open-ai-support"))
+                  }
+                  className="flex w-full items-center justify-between px-4 py-2 text-left font-semibold text-[#111111] hover:bg-[#f6f6f6] cursor-pointer"
+                >
+                  <span>Chatt · AI Kundtjänst</span>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-[#10b981]"
+                  />
+                </button>
+                <div className="my-1 border-t border-[#f0f0f0]" />
                 <Link
                   href="/contact"
                   className="block px-4 py-2 hover:bg-[#f6f6f6] font-medium"
@@ -788,7 +802,6 @@ export default function DesktopSheinHeader({
                                   fill
                                   sizes="90px"
                                   className="object-cover group-hover:scale-105 transition-transform duration-300"
-                                  unoptimized
                                 />
                               )}
                             </div>

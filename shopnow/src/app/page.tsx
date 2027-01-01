@@ -8,7 +8,7 @@ import { diversifyProducts } from "@/lib/productVariation";
 import { getCategoriesServer, getProductsServer } from "@/lib/catalog";
 import { toCompactProductCard } from "@/lib/productProjection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 const INITIAL_HOME_PRODUCTS_BATCH = 40;
 
@@ -78,9 +78,7 @@ export default async function HomePage() {
   return (
     <main>
       <Hero products={heroProducts} />
-      <ScrollReveal>
-        <CategoryGrid categories={categories} products={allAvailableProducts} />
-      </ScrollReveal>
+      <CategoryGrid categories={categories} products={allAvailableProducts} />
       <ScrollReveal delayMs={60}>
         <section className="bg-[#f6f6f6] pt-3 sm:pt-6 pb-2 sm:pb-4">
           <div className="max-w-[1440px] mx-auto px-2 sm:px-6 lg:px-10 grid grid-cols-2 gap-2 sm:gap-4 items-stretch">

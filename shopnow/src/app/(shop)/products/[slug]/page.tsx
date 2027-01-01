@@ -4,7 +4,12 @@ import ProductDetailView from "@/components/product/ProductDetailView";
 import { getProductBySlugServer } from "@/lib/catalog";
 import { T, TCat } from "@/components/ui/T";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+
+/** Opt dynamic product pages into on-demand ISR caching without prebuilding all 2,400+ slugs. */
+export function generateStaticParams(): Array<{ slug: string }> {
+  return [];
+}
 
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;

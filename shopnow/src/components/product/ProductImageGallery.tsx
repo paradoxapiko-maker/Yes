@@ -117,8 +117,8 @@ export default function ProductImageGallery({
                 alt={img.alt || `${productName} - bild ${index + 1}`}
                 fill
                 className="object-cover"
-                unoptimized
-                priority={index === 0}
+                loading={index === 0 ? "eager" : "lazy"}
+                fetchPriority={index === 0 ? "high" : "auto"}
                 sizes="100vw"
               />
             </div>
@@ -174,8 +174,8 @@ export default function ProductImageGallery({
                       src={img.url}
                       alt={img.alt || `${productName} - miniatyr ${index + 1}`}
                       fill
+                      loading="lazy"
                       className="object-cover"
-                      unoptimized
                       sizes="58px"
                     />
                   </div>
@@ -195,8 +195,8 @@ export default function ProductImageGallery({
             alt={currentImage.alt || productName}
             fill
             className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-            unoptimized
-            priority
+            loading="eager"
+            fetchPriority="high"
             sizes="(max-width: 1024px) 60vw, 670px"
           />
 
@@ -287,7 +287,6 @@ export default function ProductImageGallery({
               alt={currentImage.alt || productName}
               fill
               className="object-contain"
-              unoptimized
               sizes="90vw"
             />
           </div>

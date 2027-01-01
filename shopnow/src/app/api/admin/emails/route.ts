@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getEmailDashboardStats,
   renderCampaignPreview,
+  runAbandonedCartAutomation,
   runSixteenHourCouponAutomation,
   sendMarketingCampaign,
 } from "@/lib/emailMarketing";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 const ALLOWED_TYPES = new Set<AutomatedEmailType>([
   "auto",
   "coupon_campaign",
+  "abandoned_cart",
   "recommendations",
   "popular",
   "welcome",
@@ -75,10 +77,19 @@ export async function POST(request: NextRequest) {
       | "test"
       | "send"
       | "run_16h_automation"
+      | "run_abandoned_cart"
       | undefined;
 
     if (action === "run_16h_automation") {
       const result = await runSixteenHourCouponAutomation({
+        createdBy: session.email ?? "admin",
+        force: Boolean(body?.force),
+      });
+      return NextResponse.json({ success: true, result });
+    }
+
+    if (action === "run_abandoned_cart") {
+      const result = await runAbandonedCartAutomation({
         createdBy: session.email ?? "admin",
         force: Boolean(body?.force),
       });

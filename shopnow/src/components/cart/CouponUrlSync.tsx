@@ -1,28 +1,64 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Check, Tag, X } from "lucide-react";
+import { Tag, X } from "lucide-react";
+import CouponCountdown from "@/components/cart/CouponCountdown";
 import { useCartStore } from "@/store/cartStore";
 
 /**
- * Fångar automatiskt ?coupon=KOD på alla sidor i butiken (erbjudandesida,
- * kategorisida, produktsida, kundvagn och kassa) så kunden kan lösa in
- * kupongbilder från e-postutskicken helt utan onödiga steg.
+ * Fångar automatiskt ?coupon=KOD och ?coupon_expired=KOD på alla sidor i butiken
+ * (erbjudandesida, kategorisida, produktsida, kundvagn och kassa) så kunden kan
+ * aktivera kuponger från e-postutskick med ett klick eller tydligt informeras
+ * när en kampanj har löpt ut.
  */
 export default function CouponUrlSync() {
   const searchParams = useSearchParams();
-  const { items, appliedCoupon, setAppliedCoupon, total } = useCartStore();
-  const [banner, setBanner] = useState<{
-    code: string;
-    discountPercent: number;
-    maxDeductionSek: number;
-    minOrderSek?: number;
-  } | null>(null);
+  const { items, appliedCoupon, setAppliedCoupon, clearAppliedCoupon, total } =
+    useCartStore();
+  const [banner, setBanner] = useState<
+    | {
+        kind: "active";
+        code: string;
+        discountPercent: number;
+        expiresAt?: string;
+        minOrderSek?: number;
+      }
+    | {
+        kind: "expired";
+        code: string;
+      }
+    | null
+  >(null);
   const lastHandledRef = useRef<string | null>(null);
 
   const urlCoupon = searchParams.get("coupon")?.trim().toUpperCase() || "";
+  const expiredCoupon =
+    searchParams.get("coupon_expired")?.trim().toUpperCase() || "";
+
+  const handleBannerExpired = useCallback(() => {
+    clearAppliedCoupon();
+    setBanner((prev) =>
+      prev && prev.kind === "active"
+        ? { kind: "expired", code: prev.code }
+        : prev
+    );
+  }, [clearAppliedCoupon]);
+
+  useEffect(() => {
+    if (!expiredCoupon || lastHandledRef.current === `exp:${expiredCoupon}`) {
+      return;
+    }
+    lastHandledRef.current = `exp:${expiredCoupon}`;
+    setBanner({ kind: "expired", code: expiredCoupon });
+
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("coupon_expired");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    }
+  }, [expiredCoupon]);
 
   useEffect(() => {
     if (!urlCoupon || lastHandledRef.current === urlCoupon) return;
@@ -46,7 +82,18 @@ export default function CouponUrlSync() {
           }),
         });
         const data = await res.json();
-        if (cancelled || !res.ok || !data.valid || !data.coupon) return;
+        if (cancelled) return;
+
+        if (!res.ok || !data.valid || !data.coupon) {
+          if (
+            data?.errorCode === "EXPIRED" ||
+            data?.errorCode === "INACTIVE" ||
+            data?.errorCode === "EXHAUSTED"
+          ) {
+            setBanner({ kind: "expired", code: urlCoupon });
+          }
+          return;
+        }
 
         setAppliedCoupon({
           code: data.coupon.code,
@@ -61,13 +108,13 @@ export default function CouponUrlSync() {
         });
 
         setBanner({
+          kind: "active",
           code: data.coupon.code,
           discountPercent: data.coupon.discountPercent,
-          maxDeductionSek: data.coupon.maxDeductionSek,
+          expiresAt: data.coupon.expiresAt,
           minOrderSek: data.coupon.minOrderSek ?? 0,
         });
 
-        // Rensa ?coupon= ur adressfältet utan sidomladdning
         if (typeof window !== "undefined") {
           const url = new URL(window.location.href);
           url.searchParams.delete("coupon");
@@ -86,7 +133,7 @@ export default function CouponUrlSync() {
 
   useEffect(() => {
     if (!banner) return;
-    const timer = window.setTimeout(() => setBanner(null), 9000);
+    const timer = window.setTimeout(() => setBanner(null), 10000);
     return () => window.clearTimeout(timer);
   }, [banner]);
 
@@ -96,38 +143,62 @@ export default function CouponUrlSync() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-16 md:bottom-5 left-1/2 z-50 w-[calc(100%-24px)] max-w-[460px] -translate-x-1/2 rounded-[4px] border border-[#007d49]/40 bg-[#111113] px-3.5 py-2.5 text-white shadow-[0_10px_28px_rgba(0,0,0,0.28)]"
+      className="fixed bottom-16 md:bottom-5 left-1/2 z-50 w-[calc(100%-24px)] max-w-[460px] -translate-x-1/2 overflow-hidden rounded-[8px] border border-[#e5b963]/45 border-l-[3px] border-l-[#fa6338] bg-[#111111] px-4 py-3 text-white shadow-[0_14px_34px_rgba(0,0,0,0.3)] nw-popup-enter nw-coupon-shimmer"
     >
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#fa6338] text-white">
-            <Tag className="h-3.5 w-3.5" strokeWidth={2.4} />
-          </span>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <Tag
+            className="h-4 w-4 text-[#fa6338] shrink-0 mt-0.5"
+            strokeWidth={1.8}
+          />
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap text-[12px] font-extrabold leading-tight">
-              <span className="inline-flex items-center gap-1 text-[#4ade80]">
-                <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                {banner.discountPercent} % kupong aktiverad
-              </span>
-              <span className="rounded-[2px] bg-white/15 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-white">
-                {banner.code}
-              </span>
-            </div>
-            <p className="mt-0.5 text-[11px] text-white/80 truncate">
-              −{banner.maxDeductionSek} kr dras automatiskt i kundvagnen och kassan
-              {banner.minOrderSek && banner.minOrderSek > 0
-                ? ` (min. ${Math.ceil(banner.minOrderSek)} kr)`
-                : ""}
-            </p>
+            {banner.kind === "active" ? (
+              <>
+                <div className="flex items-center gap-2 flex-wrap text-[12px] font-bold leading-tight">
+                  <span className="uppercase tracking-wide text-white">
+                    {banner.discountPercent} % rabatt aktiverad
+                  </span>
+                  <span className="border border-dashed border-white/40 bg-white/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-white">
+                    {banner.code}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-white/80">
+                  Kupongen tillämpas automatiskt i kundvagnen och kassan
+                  {banner.minOrderSek && banner.minOrderSek > 0
+                    ? ` (min. ${Math.ceil(banner.minOrderSek)} kr)`
+                    : ""}
+                  .
+                </p>
+                {banner.expiresAt && (
+                  <div className="mt-1.5">
+                    <CouponCountdown
+                      expiresAt={banner.expiresAt}
+                      tone="dark"
+                      onExpired={handleBannerExpired}
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="text-[12px] font-bold uppercase tracking-wide text-white">
+                  Erbjudandet har löpt ut
+                </div>
+                <p className="mt-1 text-[11px] text-white/80">
+                  Kampanjkoden <span className="font-mono">{banner.code}</span>{" "}
+                  är inte längre aktiv. Se aktuella erbjudanden i butiken.
+                </p>
+              </>
+            )}
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {items.length > 0 && (
+          {banner.kind === "active" && items.length > 0 && (
             <Link
               href="/cart"
               onClick={() => setBanner(null)}
-              className="rounded-[2px] bg-[#fa6338] px-2.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wide text-white hover:bg-[#ea580c] transition-colors"
+              className="bg-[#fa6338] px-2.5 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-white hover:bg-[#e5532a] transition-colors"
             >
               Kassa
             </Link>
@@ -136,7 +207,7 @@ export default function CouponUrlSync() {
             type="button"
             onClick={() => setBanner(null)}
             aria-label="Stäng"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

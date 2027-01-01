@@ -307,6 +307,305 @@ body {
   }
 }
 
+/* ════════════════════════════════════════════════════════════════════
+   PROMOTIONAL & MOTION UI ANIMATION SYSTEM (Temu / SHEIN / Editorial Luxe)
+   Glittering vertical-motion stars, dynamic light sweeps, coupon cards,
+   flash sale pulses, price-drop arrows, countdown ticks, pop-ups & banners.
+   100% GPU-accelerated (transform/opacity/filter), reduced-motion safe.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Illuminated glittering stars moving smoothly up and down (varied rhythms) */
+@keyframes nw-star-float-a {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(0.92) rotate(0deg);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.16) rotate(16deg);
+    opacity: 1;
+  }
+}
+
+@keyframes nw-star-float-b {
+  0%, 100% {
+    transform: translate3d(0, 4px, 0) scale(1.06) rotate(-10deg);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) scale(0.84) rotate(12deg);
+    opacity: 0.55;
+  }
+}
+
+@keyframes nw-star-float-c {
+  0%, 100% {
+    transform: translate3d(0, -3px, 0) scale(0.88) rotate(8deg);
+    opacity: 0.65;
+  }
+  35% {
+    transform: translate3d(0, -12px, 0) scale(1.2) rotate(24deg);
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(0, 4px, 0) scale(0.95) rotate(-8deg);
+    opacity: 0.8;
+  }
+}
+
+@keyframes nw-star-twinkle {
+  0%, 100% {
+    filter: drop-shadow(0 0 3px rgba(250, 214, 118, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 9px rgba(255, 224, 130, 0.95));
+  }
+}
+
+/* Dynamic light sweep across coupon cards & promotional banners */
+@keyframes nw-light-sweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+  }
+  45%, 100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+  }
+}
+
+/* Subtle ambient aurora drift for VIP / Gold cards */
+@keyframes nw-aurora-drift {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(6%, -5%, 0) scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+/* Distinct varied coupon card motions */
+@keyframes nw-card-levitate {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes nw-percent-breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes nw-glow-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 99, 56, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(250, 99, 56, 0);
+  }
+}
+
+@keyframes nw-gold-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(229, 185, 99, 0.34);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(229, 185, 99, 0);
+  }
+}
+
+/* Animated Price Drop downward arrow & badge pulse */
+@keyframes nw-price-drop-arrow {
+  0%, 100% {
+    transform: translate3d(0, -1px, 0);
+  }
+  50% {
+    transform: translate3d(0, 2.5px, 0);
+  }
+}
+
+/* Countdown Timer per-second tick animation */
+@keyframes nw-countdown-tick {
+  0% {
+    transform: translate3d(0, -3px, 0) scale(0.96);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Floating Promotional Banner gentle float */
+@keyframes nw-floating-banner-bob {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+/* Animated Discount Pop-up spring entrance */
+@keyframes nw-popup-spring {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Flash Sale live dot ping */
+@keyframes nw-flash-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.45;
+  }
+}
+
+/* Spin-to-Win pointer tick deflection */
+@keyframes nw-pointer-tick {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+
+/* Loading spinner ring for offers & interactive actions */
+@keyframes nw-orbit-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.nw-star-float-a {
+  animation: nw-star-float-a 3.2s ease-in-out infinite, nw-star-twinkle 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.nw-star-float-b {
+  animation: nw-star-float-b 3.9s ease-in-out infinite, nw-star-twinkle 3.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.nw-star-float-c {
+  animation: nw-star-float-c 4.6s ease-in-out infinite, nw-star-twinkle 2.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.nw-coupon-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.nw-coupon-shimmer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  animation: nw-light-sweep 5.2s var(--ease-shein) infinite;
+  pointer-events: none;
+}
+
+.nw-coupon-shimmer-slow::after {
+  animation-duration: 6.8s;
+  animation-delay: 1.4s;
+}
+
+.nw-coupon-shimmer-fast::after {
+  animation-duration: 4.1s;
+  animation-delay: 0.6s;
+}
+
+.nw-aurora-orb {
+  animation: nw-aurora-drift 7s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.nw-card-levitate {
+  animation: nw-card-levitate 5.4s ease-in-out infinite;
+}
+
+.nw-percent-pop {
+  animation: nw-percent-breathe 2.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.nw-glow-coral {
+  animation: nw-glow-ring 2.6s ease-out infinite;
+}
+
+.nw-glow-gold {
+  animation: nw-gold-glow 3s ease-out infinite;
+}
+
+.nw-price-drop-arrow {
+  animation: nw-price-drop-arrow 1.5s ease-in-out infinite;
+}
+
+.nw-countdown-tick {
+  animation: nw-countdown-tick 240ms var(--ease-shein) both;
+}
+
+.nw-floating-banner {
+  animation: nw-floating-banner-bob 4.4s ease-in-out infinite;
+}
+
+.nw-popup-enter {
+  animation: nw-popup-spring 340ms var(--ease-spring) both;
+}
+
+.nw-flash-dot {
+  animation: nw-flash-pulse 1.6s ease-in-out infinite;
+}
+
+.nw-pointer-spinning {
+  transform-origin: top center;
+  animation: nw-pointer-tick 160ms ease-in-out infinite;
+}
+
+.nw-orbit-loader {
+  animation: nw-orbit-spin 0.85s linear infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nw-offer-card {
+    transition: transform 280ms var(--ease-shein),
+      box-shadow 280ms var(--ease-shein),
+      border-color 240ms var(--ease-smooth);
+  }
+  .nw-offer-card:hover {
+    transform: translate3d(0, -4px, 0);
+    box-shadow: 0 14px 32px -12px rgba(17, 17, 17, 0.22);
+  }
+}
+
 /* 7. Accessibility: Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -319,7 +618,23 @@ body {
   .shein-drawer-enter,
   .shein-drawer-left,
   .shein-backdrop-enter,
-  .shein-skeleton {
+  .shein-skeleton,
+  .nw-star-float-a,
+  .nw-star-float-b,
+  .nw-star-float-c,
+  .nw-coupon-shimmer::after,
+  .nw-aurora-orb,
+  .nw-card-levitate,
+  .nw-percent-pop,
+  .nw-glow-coral,
+  .nw-glow-gold,
+  .nw-price-drop-arrow,
+  .nw-countdown-tick,
+  .nw-floating-banner,
+  .nw-popup-enter,
+  .nw-flash-dot,
+  .nw-pointer-spinning,
+  .nw-orbit-loader {
     animation: none !important;
   }
   .shein-reveal {
@@ -330,7 +645,8 @@ body {
   .shein-img-zoom,
   .shein-card-hover,
   .shein-tap,
-  .shein-accordion-body {
+  .shein-accordion-body,
+  .nw-offer-card {
     transition: none !important;
   }
 }

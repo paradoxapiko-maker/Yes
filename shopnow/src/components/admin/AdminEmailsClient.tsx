@@ -56,6 +56,14 @@ interface LogEntry {
   created_at: string;
 }
 
+interface SegmentCounts {
+  new_customers: number;
+  returning_customers: number;
+  purchased_customers: number;
+  abandoned_cart: number;
+  unsubscribed_excluded: number;
+}
+
 interface DashboardStats {
   senderAddress: string;
   providerConfigured: boolean;
@@ -63,6 +71,7 @@ interface DashboardStats {
   providerLabel: string;
   totalRegisteredUsers: number;
   consentedSubscribers: number;
+  segments?: SegmentCounts;
   totalCatalogProductsCount: number;
   activeDiscountProductsCount: number;
   recommendedNextTheme: string;
@@ -81,9 +90,15 @@ const EMAIL_TYPES: Array<{
 }> = [
   {
     value: "coupon_campaign",
-    label: "16h Rabattkupong-kampanj (15–40 %)",
+    label: "Automatisk rabattkupong-kampanj (15–100 %, en åt gången)",
     description:
-      "Automatisk kampanj var 16:e timme: 15 % (−2 kr), 20 % (−3 kr), 30 % (−4 kr), 40 % (−6 kr) med tidsbegränsade kuponger",
+      "Skickar en aktuell, ej tidigare skickad rabattkupong åt gången (15 %–100 % RABATT) enligt angivna villkor med varierande produktrekommendationer",
+  },
+  {
+    value: "abandoned_cart",
+    label: "Övergiven varukorg (påminnelse)",
+    description:
+      "Automatisk påminnelse med produkterna i kundens varukorg och personlig rabattkupong för samtyckta kunder",
   },
   {
     value: "auto",
@@ -129,9 +144,9 @@ const EMAIL_TYPES: Array<{
   },
   {
     value: "welcome",
-    label: "Erbjudanden & kupongbilder efter registrering (<1 min)",
+    label: "Aktuell rabattkupong direkt efter registrering",
     description:
-      "Skickas automatiskt inom 1 minut efter registrering med visuella SHEIN-inspirerade kupongbilder, varierade kategorier och rabattnivåer",
+      "Skickas automatiskt direkt efter bekräftad registrering med en aktuell rabattkupong (t.ex. 100 % RABATT) och varierande produktrekommendationer",
   },
   {
     value: "login_member",
@@ -553,21 +568,21 @@ export default function AdminEmailsClient() {
         </h2>
         <div className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
           <div className="border border-[#ececec] bg-[#fafafa] p-3">
-            <p className="font-bold text-[#222222]">1. Välkomstmejl → Erbjudanden (+1 min)</p>
+            <p className="font-bold text-[#222222]">1. Registrering → Rabattkupong direkt</p>
             <p className="mt-1 text-[#666666]">
-              Skickar först ett välkomstmejl direkt vid registrering och därefter visuella erbjudanden &amp; rabattkuponger efter exakt 1 minut.
+              Skickar först registreringsbekräftelse och direkt därefter en aktuell rabattkupong (t.ex. 100 %) med varierande produkter — aldrig alla kuponger samtidigt.
             </p>
           </div>
           <div className="border border-[#ececec] bg-[#fafafa] p-3">
-            <p className="font-bold text-[#222222]">2. 16h Kupongautomatisering</p>
+            <p className="font-bold text-[#222222]">2. Enskilda kupongutskick utan upprepning</p>
             <p className="mt-1 text-[#666666]">
-              <code className="bg-white px-1">/api/cron/email-campaigns?type=coupon_16h</code> skickar nya kuponger var 16:e timme: 15 % (−2 kr), 20 % (−3 kr), 30 % (−4 kr), 40 % (−6 kr).
+              <code className="bg-white px-1">/api/cron/email-campaigns?type=coupon_16m</code> skickar en oskickad kupong åt gången (15–100 % RABATT) enligt angivna villkor och fångar upp övergivna varukorgar.
             </p>
           </div>
           <div className="border border-[#ececec] bg-[#fafafa] p-3">
-            <p className="font-bold text-[#222222]">3. Dubbelskydd &amp; historik</p>
+            <p className="font-bold text-[#222222]">3. Spårning av tidigare utskick</p>
             <p className="mt-1 text-[#666666]">
-              Loggar varje utskick och misslyckat försök, förhindrar dubbla utskick inom 16 timmar och varierar produkter &amp; budskap.
+              Håller reda på tidigare skickade kuponger och produkter per kund så samma kupong eller samma produkter inte skickas upprepade gånger.
             </p>
           </div>
           <div className="border border-[#ececec] bg-[#fafafa] p-3">
@@ -577,6 +592,52 @@ export default function AdminEmailsClient() {
             </p>
           </div>
         </div>
+
+        {/* Kundsegmentering */}
+        {stats?.segments && (
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-[12px] border-t border-[#efefef] pt-3">
+            <div className="border border-[#ececec] bg-[#fafafa] px-3 py-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#767676]">
+                Nya kunder
+              </span>
+              <p className="mt-0.5 text-[16px] font-bold text-[#222222]">
+                {stats.segments.new_customers}
+              </p>
+            </div>
+            <div className="border border-[#ececec] bg-[#fafafa] px-3 py-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#767676]">
+                Återkommande
+              </span>
+              <p className="mt-0.5 text-[16px] font-bold text-[#222222]">
+                {stats.segments.returning_customers}
+              </p>
+            </div>
+            <div className="border border-[#ececec] bg-[#fafafa] px-3 py-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#767676]">
+                Har handlat
+              </span>
+              <p className="mt-0.5 text-[16px] font-bold text-[#007d49]">
+                {stats.segments.purchased_customers}
+              </p>
+            </div>
+            <div className="border border-[#ececec] bg-[#fafafa] px-3 py-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#767676]">
+                Övergiven varukorg
+              </span>
+              <p className="mt-0.5 text-[16px] font-bold text-[#fa6338]">
+                {stats.segments.abandoned_cart}
+              </p>
+            </div>
+            <div className="border border-[#ececec] bg-[#fafafa] px-3 py-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#767676]">
+                Avregistrerade (exkl.)
+              </span>
+              <p className="mt-0.5 text-[16px] font-bold text-[#767676]">
+                {stats.segments.unsubscribed_excluded}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Statusrad för verkliga rabatter & rotation */}
         {stats && (

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { Product } from "@/types";
+import type { CouponTierPercent } from "@/lib/coupons";
 
 export interface CartProduct {
   id: string;
@@ -16,7 +17,7 @@ export interface CartProduct {
 
 export interface AppliedCoupon {
   code: string;
-  discountPercent: 15 | 20 | 30 | 40;
+  discountPercent: CouponTierPercent;
   maxDeductionSek: number;
   deductedSek: number;
   expiresAt?: string;

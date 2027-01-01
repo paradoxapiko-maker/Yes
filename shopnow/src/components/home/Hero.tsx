@@ -257,9 +257,9 @@ function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
                   src={slide.mobileBgImage}
                   alt={slide.headline.replace("\n", " ")}
                   fill
-                  priority={sIdx === 0}
+                  loading={sIdx === 0 ? "eager" : "lazy"}
+                  fetchPriority={sIdx === 0 ? "high" : "auto"}
                   sizes="100vw"
-                  unoptimized
                   className={`object-cover object-center transition-transform duration-[900ms] ease-out ${
                     idx === sIdx ? "scale-100" : "scale-105"
                   }`}
@@ -324,8 +324,8 @@ function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
                             src={card.image}
                             alt={card.title}
                             fill
+                            loading={sIdx === 0 ? "eager" : "lazy"}
                             sizes="80px"
-                            unoptimized
                             className="object-cover"
                           />
                         ) : (
@@ -516,9 +516,10 @@ function DesktopSheinHeroCarousel({ slides }: { slides: HeroSlide[] }) {
                       src={card.image}
                       alt={card.title}
                       fill
+                      loading={idx === 0 ? "eager" : "lazy"}
+                      fetchPriority={idx === 0 && cardIdx === 0 ? "high" : "auto"}
                       sizes="186px"
                       className="object-cover shein-img-zoom"
-                      unoptimized
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center px-2">

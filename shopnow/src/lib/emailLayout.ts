@@ -6,6 +6,8 @@ export const NOWESTE_LOGO_CID = `cid:${NOWESTE_LOGO_FILENAME}`;
 export const NOWESTE_HOSTED_LOGO_URL =
   "https://noweste-bimi.mackybaraka4.workers.dev/noweste-logo.png";
 
+export type NowesteEmailIconName = "shipping" | "delivery-return" | "lock";
+
 let cachedLogoBase64: string | null | undefined;
 
 /**
@@ -33,6 +35,33 @@ export function getNowesteLogoBase64(): string | null {
 }
 
 /**
+ * Normaliserar appUrl till en publik HTTPS-adress så att e-postklienter alltid
+ * kan hämta bilder, ikoner, logotyper och länkar.
+ */
+export function resolvePublicEmailAppUrl(rawUrl: string): string {
+  const cleaned = (rawUrl || "").trim().replace(/\/+$/, "");
+  if (
+    cleaned &&
+    !/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+      cleaned
+    )
+  ) {
+    return cleaned;
+  }
+  const envPublic = process.env.EMAIL_PUBLIC_URL?.trim();
+  if (envPublic && !/localhost|127\.0\.0\.1/i.test(envPublic)) {
+    return envPublic.replace(/\/+$/, "");
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`.replace(
+      /\/+$/,
+      ""
+    );
+  }
+  return "https://nu75-shopnow.vercel.app";
+}
+
+/**
  * Returnerar logotypens publika HTTPS PNG-URL för e-post (alltid PNG, aldrig SVG eller CID).
  * Undviker gem-ikon (bilaga) i Gmail och garanterar full synlighet i både ljust och mörkt läge.
  */
@@ -44,7 +73,18 @@ export function getNowesteEmailLogoSrc(appUrl: string): string {
   if (NOWESTE_HOSTED_LOGO_URL) {
     return NOWESTE_HOSTED_LOGO_URL;
   }
-  return `${appUrl.replace(/\/+$/, "")}/${NOWESTE_LOGO_FILENAME}`;
+  return `${resolvePublicEmailAppUrl(appUrl)}/${NOWESTE_LOGO_FILENAME}`;
+}
+
+/**
+ * Returnerar publik HTTPS-URL till Nowestes enhetliga, professionella
+ * monokroma PNG-ikoner i /public/email-icons/.
+ */
+export function getNowesteEmailIconUrl(
+  appUrl: string,
+  icon: NowesteEmailIconName
+): string {
+  return `${resolvePublicEmailAppUrl(appUrl)}/email-icons/${icon}.png`;
 }
 
 export function escapeEmailHtml(value: string): string {
@@ -63,6 +103,7 @@ export interface NowesteEmailLayoutOptions {
   senderEmail?: string;
   supportEmail?: string;
   heroBg?: string;
+  heroTone?: "light" | "dark";
   heroTag: string;
   heroTitle: string;
   heroSubtitle?: string;
@@ -76,100 +117,126 @@ export interface NowesteEmailLayoutOptions {
   unsubscribeUrl?: string;
 }
 
+function isLightHeroBg(heroBg?: string): boolean {
+  if (!heroBg) return true;
+  const trimmed = heroBg.trim().toLowerCase();
+  return (
+    trimmed === "#ffffff" ||
+    trimmed === "#fff" ||
+    trimmed === "#fafafa" ||
+    trimmed === "#f7f7f7" ||
+    trimmed === "#f5f5f5" ||
+    trimmed === "white"
+  );
+}
+
 /**
- * Enhetlig e-postdesign för samtliga automatiska mejl från noreply@noweste.com:
- * orderbekräftelser, leveransmeddelanden, registreringsbekräftelser,
- * erbjudanden, rabattkuponger och kampanjer.
+ * Enhetlig, professionell e-handelsdesign för samtliga utskick från noreply@noweste.com
+ * med SHEIN:s strama kommersiella layoutprinciper och Nowestes företagsidentitet:
+ * ren vit bakgrund, skarpa linjer, tydlig typografi, konsekventa ikoner och företagsfooter.
  */
 export function renderNowesteEmailLayout(
   options: NowesteEmailLayoutOptions
 ): string {
-  const appUrl = options.appUrl.replace(/\/+$/, "");
+  const appUrl = resolvePublicEmailAppUrl(options.appUrl);
   const senderEmail = options.senderEmail || "noreply@noweste.com";
   const supportEmail = options.supportEmail || "support@noweste.com";
   const logoSrc = getNowesteEmailLogoSrc(appUrl);
   const year = new Date().getFullYear();
-  const heroBg =
-    options.heroBg ||
-    "linear-gradient(135deg,#0f0f10 0%,#262629 100%)";
+
+  const useDarkHero =
+    options.heroTone === "dark" ||
+    (options.heroTone === undefined &&
+      Boolean(options.heroBg) &&
+      !isLightHeroBg(options.heroBg));
+
   const showQuickNav = options.showQuickNav !== false;
-  const showTrustBar = options.showTrustBar !== false;
+
+  const heroSectionBg = useDarkHero ? "#111111" : "#ffffff";
+  const heroTagColor = useDarkHero ? "#fa6338" : "#fa6338";
+  const heroTitleColor = useDarkHero ? "#ffffff" : "#111111";
+  const heroSubtitleColor = useDarkHero ? "#d4d4d4" : "#555555";
+  const heroBorderBottom = useDarkHero ? "none" : "1px solid #ececec";
+  const heroBtnBg = useDarkHero ? "#ffffff" : "#111111";
+  const heroBtnColor = useDarkHero ? "#111111" : "#ffffff";
 
   return `<!DOCTYPE html>
 <html lang="sv">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="supported-color-schemes" content="light dark" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
   <title>${escapeEmailHtml(options.title || "Noweste")}</title>
   <style>
     @media only screen and (max-width: 620px) {
-      .nw-container { width: 100% !important; border-radius: 0 !important; }
+      .nw-outer { padding: 0 !important; }
+      .nw-container { width: 100% !important; border-left: 0 !important; border-right: 0 !important; }
       .nw-pad { padding-left: 16px !important; padding-right: 16px !important; }
       .nw-stack { display: block !important; width: 100% !important; box-sizing: border-box !important; }
       .nw-hero-title { font-size: 22px !important; line-height: 28px !important; }
       .nw-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
-      .nw-trust-cell { display: block !important; width: 100% !important; border-left: 0 !important; border-right: 0 !important; border-bottom: 1px solid #eaeaea !important; padding: 10px 4px !important; }
+      .nw-nav-link { margin: 0 7px !important; font-size: 10.5px !important; }
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f2f2f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f1f22;-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background-color:#f5f5f5;font-family:Arial,Helvetica,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#222222;-webkit-font-smoothing:antialiased;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">
     ${escapeEmailHtml(options.preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
   </div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f2f2f3;padding:24px 10px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f5f5f5;">
     <tr>
-      <td align="center">
-        <table role="presentation" class="nw-container" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #e5e5e7;border-radius:12px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,0.06);">
-          <!-- Top benefit strip -->
+      <td align="center" class="nw-outer" style="padding:16px 10px;">
+        <table role="presentation" class="nw-container" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #e6e6e6;">
+          <!-- Top Utility Bar -->
           <tr>
-            <td align="center" style="background-color:#141416;color:#d8d8dc;font-size:10px;letter-spacing:1.2px;font-weight:700;padding:10px 16px;text-transform:uppercase;line-height:1.6;">
-              FRI&nbsp;FRAKT&nbsp;ÖVER&nbsp;390&nbsp;KR &nbsp;·&nbsp; 30&nbsp;DAGARS&nbsp;ÖPPET&nbsp;KÖP &nbsp;·&nbsp; SPÅRBAR&nbsp;LEVERANS
+            <td align="center" bgcolor="#111111" style="background-color:#111111;color:#ffffff;font-size:10px;letter-spacing:1.2px;font-weight:700;padding:9px 14px;text-transform:uppercase;line-height:1.5;">
+              FRI FRAKT ÖVER 390 KR &nbsp;|&nbsp; 30 DAGARS ÖPPET KÖP &nbsp;|&nbsp; SPÅRBAR LEVERANS
             </td>
           </tr>
 
-          <!-- Noweste Official Logo Header (crisp in both Light & Dark Mode) -->
+          <!-- Noweste Official Logo Header -->
           <tr>
-            <td align="center" bgcolor="#ffffff" style="padding:18px 24px;background-color:#ffffff;border-bottom:1px solid #efefef;">
-              <a href="${escapeEmailHtml(appUrl)}" style="display:inline-block;text-decoration:none;color:#000000;">
-                <img src="${escapeEmailHtml(logoSrc)}" alt="NOWESTE" width="320" style="display:block;width:100%;max-width:320px;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font-size:24px;font-weight:900;letter-spacing:5px;line-height:48px;color:#000000;" />
+            <td align="center" bgcolor="#ffffff" style="padding:20px 24px 16px 24px;background-color:#ffffff;">
+              <a href="${escapeEmailHtml(appUrl)}" style="display:inline-block;text-decoration:none;color:#111111;">
+                <img src="${escapeEmailHtml(logoSrc)}" alt="NOWESTE" width="176" style="display:block;width:176px;max-width:100%;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font-size:22px;font-weight:900;letter-spacing:5px;line-height:36px;color:#111111;" />
               </a>
             </td>
           </tr>
           ${
             showQuickNav
-              ? `<tr>
-            <td align="center" style="padding:12px 16px;background-color:#111113;border-bottom:1px solid #242428;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;line-height:1.9;">
-              <a href="${escapeEmailHtml(appUrl)}/products?sort=new" style="color:#ffffff;text-decoration:none;margin:0 10px;white-space:nowrap;">Nyheter</a>
-              <a href="${escapeEmailHtml(appUrl)}/products?featured=true" style="color:#ffffff;text-decoration:none;margin:0 10px;white-space:nowrap;">Toppsäljare</a>
-              <a href="${escapeEmailHtml(appUrl)}/products?sale=true" style="color:#ff724c;text-decoration:none;margin:0 10px;white-space:nowrap;">Erbjudanden</a>
-              <a href="${escapeEmailHtml(appUrl)}/kategorier" style="color:#ffffff;text-decoration:none;margin:0 10px;white-space:nowrap;">Kategorier</a>
+              ? `<!-- Clean Commercial Category Navigation -->
+          <tr>
+            <td align="center" bgcolor="#ffffff" style="padding:11px 14px;background-color:#ffffff;border-top:1px solid #ececec;border-bottom:1px solid #ececec;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;line-height:1.8;">
+              <a href="${escapeEmailHtml(appUrl)}/products?sort=new" class="nw-nav-link" style="color:#222222;text-decoration:none;margin:0 12px;white-space:nowrap;">Nyheter</a>
+              <a href="${escapeEmailHtml(appUrl)}/products?featured=true" class="nw-nav-link" style="color:#222222;text-decoration:none;margin:0 12px;white-space:nowrap;">Toppsäljare</a>
+              <a href="${escapeEmailHtml(appUrl)}/products?sale=true" class="nw-nav-link" style="color:#fa6338;text-decoration:none;margin:0 12px;white-space:nowrap;">Erbjudanden</a>
+              <a href="${escapeEmailHtml(appUrl)}/kategorier" class="nw-nav-link" style="color:#222222;text-decoration:none;margin:0 12px;white-space:nowrap;">Kategorier</a>
             </td>
           </tr>`
-              : ""
+              : `<tr><td style="border-top:1px solid #ececec;font-size:0;line-height:0;">&nbsp;</td></tr>`
           }
 
-          <!-- Hero Banner -->
+          <!-- Editorial Campaign Header -->
           <tr>
-            <td align="center" class="nw-pad" style="background-color:#111113;background-image:${heroBg};padding:38px 32px;color:#ffffff;">
-              <div style="display:inline-block;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.34);border-radius:999px;padding:5px 14px;font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;margin-bottom:14px;color:#ffffff;">
+            <td align="center" bgcolor="${heroSectionBg}" class="nw-pad" style="background-color:${heroSectionBg};padding:32px 32px 30px 32px;border-bottom:${heroBorderBottom};">
+              <div style="font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:${heroTagColor};margin:0 0 10px 0;">
                 ${escapeEmailHtml(options.heroTag)}
               </div>
-              <h1 class="nw-hero-title" style="margin:0;font-size:26px;line-height:33px;font-weight:900;letter-spacing:0.3px;color:#ffffff;">
+              <h1 class="nw-hero-title" style="margin:0;font-size:26px;line-height:33px;font-weight:900;letter-spacing:0.6px;color:${heroTitleColor};text-transform:uppercase;">
                 ${escapeEmailHtml(options.heroTitle)}
               </h1>
               ${
                 options.heroSubtitle
-                  ? `<p style="margin:12px auto 0 auto;max-width:450px;font-size:14px;line-height:22px;color:rgba(255,255,255,0.9);">
+                  ? `<p style="margin:10px auto 0 auto;max-width:460px;font-size:14px;line-height:21px;color:${heroSubtitleColor};">
                 ${escapeEmailHtml(options.heroSubtitle)}
               </p>`
                   : ""
               }
               ${
                 options.heroCta
-                  ? `<div style="margin-top:22px;">
-                <a href="${escapeEmailHtml(options.heroCta.url)}" class="nw-btn" style="display:inline-block;background-color:#ffffff;color:#111113;text-decoration:none;font-size:12px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;padding:14px 34px;border-radius:6px;">
+                  ? `<div style="margin-top:20px;">
+                <a href="${escapeEmailHtml(options.heroCta.url)}" class="nw-btn" style="display:inline-block;background-color:${heroBtnBg};color:${heroBtnColor};text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:13px 34px;">
                   ${escapeEmailHtml(options.heroCta.label)}
                 </a>
               </div>`
@@ -180,16 +247,16 @@ export function renderNowesteEmailLayout(
 
           <!-- Main Content -->
           <tr>
-            <td class="nw-pad" style="padding:30px 26px 28px 26px;">
+            <td bgcolor="#ffffff" class="nw-pad" style="background-color:#ffffff;padding:28px 26px 30px 26px;">
               ${options.bodyHtml}
               ${
                 options.primaryCta || options.secondaryCta
-                  ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;">
+                  ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:26px;">
                 <tr>
                   <td align="center">
                     ${
                       options.primaryCta
-                        ? `<a href="${escapeEmailHtml(options.primaryCta.url)}" class="nw-btn" style="display:inline-block;background-color:#111113;color:#ffffff;text-decoration:none;font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;padding:14px 34px;border-radius:6px;">
+                        ? `<a href="${escapeEmailHtml(options.primaryCta.url)}" class="nw-btn" style="display:inline-block;background-color:#111111;color:#ffffff;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:14px 36px;">
                       ${escapeEmailHtml(options.primaryCta.label)}
                     </a>`
                         : ""
@@ -197,7 +264,7 @@ export function renderNowesteEmailLayout(
                     ${
                       options.secondaryCta
                         ? `<div style="margin-top:12px;">
-                      <a href="${escapeEmailHtml(options.secondaryCta.url)}" style="display:inline-block;color:#111113;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:10px 24px;border:1px solid #d4d4d8;border-radius:6px;background-color:#fafafa;">
+                      <a href="${escapeEmailHtml(options.secondaryCta.url)}" style="display:inline-block;color:#111111;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:10px 26px;border:1px solid #222222;background-color:#ffffff;">
                         ${escapeEmailHtml(options.secondaryCta.label)}
                       </a>
                     </div>`
@@ -211,60 +278,51 @@ export function renderNowesteEmailLayout(
             </td>
           </tr>
 
-          ${
-            showTrustBar
-              ? `<!-- Trust Icons Bar -->
+          <!-- Professional Corporate Footer -->
           <tr>
-            <td style="background-color:#fafafa;border-top:1px solid #eeeeee;border-bottom:1px solid #eeeeee;padding:18px 20px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                <tr>
-                  <td class="nw-trust-cell" width="33%" align="center" style="font-size:11px;color:#55555a;padding:4px 8px;">
-                    <strong style="display:block;color:#111113;font-size:12px;margin-bottom:2px;">&#10003; Fri frakt</strong>
-                    På beställningar över 390 kr
-                  </td>
-                  <td class="nw-trust-cell" width="33%" align="center" style="font-size:11px;color:#55555a;padding:4px 8px;border-left:1px solid #e6e6e8;border-right:1px solid #e6e6e8;">
-                    <strong style="display:block;color:#111113;font-size:12px;margin-bottom:2px;">&#8634; 30 dagars öppet köp</strong>
-                    Trygg &amp; enkel retur
-                  </td>
-                  <td class="nw-trust-cell" width="33%" align="center" style="font-size:11px;color:#55555a;padding:4px 8px;">
-                    <strong style="display:block;color:#111113;font-size:12px;margin-bottom:2px;">&#128274; Trygg kassa</strong>
-                    Krypterad &amp; säker betalning
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>`
-              : ""
-          }
-
-          <!-- Footer -->
-          <tr>
-            <td align="center" class="nw-pad" style="padding:24px 26px 28px 26px;background-color:#ffffff;color:#787880;font-size:11px;line-height:19px;">
-              <div style="margin-bottom:12px;">
-                <a href="${escapeEmailHtml(appUrl)}/orders" style="color:#3f3f46;text-decoration:none;font-weight:600;margin:0 9px;">Mina beställningar</a>
-                <a href="${escapeEmailHtml(appUrl)}/account" style="color:#3f3f46;text-decoration:none;font-weight:600;margin:0 9px;">Mitt konto</a>
-                <a href="${escapeEmailHtml(appUrl)}/contact" style="color:#3f3f46;text-decoration:none;font-weight:600;margin:0 9px;">Kundservice</a>
-                <a href="${escapeEmailHtml(appUrl)}/privacy" style="color:#3f3f46;text-decoration:none;font-weight:600;margin:0 9px;">Integritetspolicy</a>
+            <td align="center" bgcolor="#fafafa" class="nw-pad" style="padding:26px 28px 30px 28px;background-color:#fafafa;border-top:1px solid #e6e6e6;color:#666666;font-size:11.5px;line-height:19px;">
+              <!-- Footer Brand Logo -->
+              <div style="margin:0 0 16px 0;">
+                <a href="${escapeEmailHtml(appUrl)}" style="display:inline-block;text-decoration:none;">
+                  <img src="${escapeEmailHtml(logoSrc)}" alt="NOWESTE" width="114" style="display:block;width:114px;max-width:100%;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font-size:15px;font-weight:900;letter-spacing:4px;color:#111111;" />
+                </a>
               </div>
+
+              <!-- Customer Service & Legal Navigation -->
+              <div style="margin:0 0 14px 0;padding-bottom:14px;border-bottom:1px solid #e6e6e6;font-size:11px;line-height:22px;">
+                <a href="${escapeEmailHtml(appUrl)}/orders" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Mina beställningar</a>
+                <a href="${escapeEmailHtml(appUrl)}/konto" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Mitt konto</a>
+                <a href="${escapeEmailHtml(appUrl)}/shipping" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Frakt &amp; leverans</a>
+                <a href="${escapeEmailHtml(appUrl)}/returns" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Retur &amp; reklamation</a>
+                <a href="${escapeEmailHtml(appUrl)}/contact" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Kundservice</a>
+                <a href="${escapeEmailHtml(appUrl)}/terms" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Användarvillkor</a>
+                <a href="${escapeEmailHtml(appUrl)}/privacy" style="color:#222222;text-decoration:none;font-weight:600;margin:0 8px;white-space:nowrap;">Integritetspolicy</a>
+              </div>
+
+              <!-- Company & Contact Information -->
+              <p style="margin:0 0 6px 0;color:#444444;font-size:11.5px;">
+                <strong>Noweste</strong> &nbsp;|&nbsp; <a href="${escapeEmailHtml(appUrl)}" style="color:#444444;text-decoration:none;">noweste.com</a> &nbsp;|&nbsp; Kundservice: <a href="mailto:${escapeEmailHtml(supportEmail)}" style="color:#111111;font-weight:600;text-decoration:underline;">${escapeEmailHtml(supportEmail)}</a>
+              </p>
+
               ${
                 options.footerNoteHtml
-                  ? `<p style="margin:6px 0;">${options.footerNoteHtml}</p>`
-                  : `<p style="margin:6px 0;">Detta automatiska e-postmeddelande skickades från <strong>${escapeEmailHtml(senderEmail)}</strong>.</p>`
+                  ? `<p style="margin:6px 0;font-size:11px;color:#767676;">${options.footerNoteHtml}</p>`
+                  : `<p style="margin:6px 0;font-size:11px;color:#767676;">Detta automatiska e-postmeddelande skickades från <strong>${escapeEmailHtml(senderEmail)}</strong>. Svara inte direkt på detta mejl — kontakta kundservice på <a href="mailto:${escapeEmailHtml(supportEmail)}" style="color:#222222;text-decoration:underline;">${escapeEmailHtml(supportEmail)}</a> vid frågor.</p>`
               }
-              <p style="margin:6px 0;">
-                Har du frågor? Kontakta vår kundservice på
-                <a href="mailto:${escapeEmailHtml(supportEmail)}" style="color:#111113;font-weight:600;text-decoration:underline;">${escapeEmailHtml(supportEmail)}</a>.
-              </p>
+
               ${
                 options.unsubscribeUrl
-                  ? `<p style="margin:10px 0 4px 0;">
-                Vill du inte längre ta emot erbjudanden och kampanjer?
-                <a href="${escapeEmailHtml(options.unsubscribeUrl)}" style="color:#111113;font-weight:700;text-decoration:underline;">Avregistrera dig här</a>.
+                  ? `<p style="margin:12px 0 6px 0;font-size:11px;color:#555555;">
+                Vill du ändra dina e-postinställningar eller sluta ta emot erbjudanden?
+                <a href="${escapeEmailHtml(options.unsubscribeUrl)}" style="color:#111111;font-weight:700;text-decoration:underline;">Avregistrera dig här</a>
+                &nbsp;|&nbsp;
+                <a href="${escapeEmailHtml(appUrl)}/account" style="color:#555555;text-decoration:underline;">Hantera utskick</a>
               </p>`
                   : ""
               }
-              <p style="margin:12px 0 0 0;color:#a1a1aa;font-size:10.5px;">
-                © ${year} Noweste · noweste.com · Alla rättigheter förbehållna.
+
+              <p style="margin:12px 0 0 0;color:#8c8c8c;font-size:10.5px;">
+                &copy; 2024&ndash;${year} Noweste. Alla rättigheter förbehållna.
               </p>
             </td>
           </tr>

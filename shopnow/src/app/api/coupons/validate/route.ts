@@ -11,11 +11,26 @@ export async function POST(request: NextRequest) {
     const subtotal = Number(body?.subtotal ?? 0);
     const email = typeof body?.email === "string" ? body.email : null;
     const allowEmptyCartPreview = Boolean(body?.allowEmptyCartPreview);
+    const cartItems = Array.isArray(body?.cartItems)
+      ? body.cartItems.map(
+          (item: { productId?: unknown; product_id?: unknown; categorySlug?: unknown }) => ({
+            productId:
+              typeof item?.productId === "string"
+                ? item.productId
+                : typeof item?.product_id === "string"
+                  ? item.product_id
+                  : null,
+            categorySlug:
+              typeof item?.categorySlug === "string" ? item.categorySlug : null,
+          })
+        )
+      : undefined;
 
     let result = await validateCouponCode({
       code,
       subtotalSek: subtotal,
       email,
+      cartItems,
       allowEmptyCartPreview,
     });
 
@@ -27,6 +42,7 @@ export async function POST(request: NextRequest) {
           code,
           subtotalSek: subtotal,
           email,
+          cartItems,
           allowEmptyCartPreview,
         });
       }

@@ -64,8 +64,8 @@ export default function Trends({ products }: TrendsProps) {
                   fill
                   loading="lazy"
                   decoding="async"
+                  sizes="(max-width: 640px) 25vw, (max-width: 1024px) 18vw, 15vw"
                   className="object-cover shein-img-zoom"
-                  unoptimized
                 />
 
                 {/* Out of stock */}

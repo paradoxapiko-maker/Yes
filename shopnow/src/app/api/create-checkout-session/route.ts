@@ -92,7 +92,12 @@ export async function POST(request: NextRequest) {
     const productIds = [...new Set(normalizedItems.map((item) => item.productId))];
     const placeholders = productIds.map(() => "?").join(",");
     const productsResult = await db.execute({
-      sql: `SELECT id, name, slug, price, stock, is_active FROM products WHERE id IN (${placeholders})`,
+      sql: `
+        SELECT p.id, p.name, p.slug, p.price, p.stock, p.is_active, c.slug AS category_slug
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        WHERE p.id IN (${placeholders})
+      `,
       args: productIds,
     });
 
@@ -105,6 +110,8 @@ export async function POST(request: NextRequest) {
           price: Number(row.price),
           stock: Number(row.stock),
           isActive: Number(row.is_active),
+          categorySlug:
+            typeof row.category_slug === "string" ? row.category_slug : null,
         },
       ])
     );
@@ -189,10 +196,15 @@ export async function POST(request: NextRequest) {
     let stripeDiscounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
 
     if (typeof couponCode === "string" && couponCode.trim()) {
+      const cartItemsForCoupon = [...quantities.keys()].map((productId) => ({
+        productId,
+        categorySlug: productMap.get(productId)?.categorySlug ?? null,
+      }));
       let validation = await validateCouponCode({
         code: couponCode,
         subtotalSek: subtotal,
         email: email.trim(),
+        cartItems: cartItemsForCoupon,
       });
       if (!validation.valid && validation.errorCode === "NOT_FOUND") {
         const syncRes = await syncCouponsFromExternalSources().catch(() => null);
@@ -201,6 +213,7 @@ export async function POST(request: NextRequest) {
             code: couponCode,
             subtotalSek: subtotal,
             email: email.trim(),
+            cartItems: cartItemsForCoupon,
           });
         }
       }

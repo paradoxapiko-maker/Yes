@@ -17,6 +17,10 @@ import {
   type BrevoSendResult,
   type BrevoSendSmsResult,
 } from "@/lib/brevoNewsletter";
+import {
+  buildRegistrationConfirmationUrl,
+  createRegistrationConfirmationToken,
+} from "@/lib/registrationConfirmation";
 
 export type NewsletterChannel = "email" | "sms" | "whatsapp";
 
@@ -454,10 +458,22 @@ async function sendSupportNotificationEmail(params: {
 function buildSubscriberConfirmationContent(params: {
   email: string;
   unsubscribeToken: string;
+  confirmationUrl?: string;
 }): { subject: string; html: string; text: string; unsubscribeUrl: string } {
   const appUrl = getAppUrl();
   const unsubscribeUrl = buildNewsletterUnsubscribeUrl(params.unsubscribeToken);
   const year = new Date().getFullYear();
+  const primaryOfferUrl = params.confirmationUrl || `${appUrl}/products`;
+  let secondaryOfferUrl = `${appUrl}/products?sort=new`;
+  if (params.confirmationUrl) {
+    try {
+      const parsed = new URL(params.confirmationUrl);
+      parsed.searchParams.set("to", "/products?sort=new");
+      secondaryOfferUrl = parsed.toString();
+    } catch {
+      secondaryOfferUrl = params.confirmationUrl;
+    }
+  }
 
   const subject = "Bekräftelse: Du prenumererar nu på Nowestes nyhetsbrev";
 
@@ -499,12 +515,17 @@ function buildSubscriberConfirmationContent(params: {
     heroTag: "PRENUMERATION BEKRÄFTAD",
     heroTitle: "VÄLKOMMEN TILL NOWESTES NYHETSBREV",
     heroSubtitle:
-      "Tack för din anmälan! Din e-postadress är nu registrerad och du får framöver förtur till nyheter och exklusiva erbjudanden.",
-    heroCta: { label: "UTFORSKA BUTIKEN", url: `${appUrl}/products` },
+      "Tack för din anmälan! Klicka nedan för att bekräfta din prenumeration och direkt se dina aktuella rabattkuponger och erbjudanden.",
+    heroCta: {
+      label: params.confirmationUrl
+        ? "BEKRÄFTA & SE ERBJUDANDEN"
+        : "UTFORSKA BUTIKEN",
+      url: primaryOfferUrl,
+    },
     bodyHtml,
     primaryCta: {
       label: "SE SENASTE NYHETERNA",
-      url: `${appUrl}/products?sort=new`,
+      url: secondaryOfferUrl,
     },
     footerNoteHtml: `Detta automatiska bekräftelsemejl skickades från <strong>${DEFAULT_SENDER_EMAIL}</strong> till <strong>${escapeHtml(params.email)}</strong> efter din registrering på Noweste.`,
     unsubscribeUrl,
@@ -523,7 +544,7 @@ function buildSubscriberConfirmationContent(params: {
     "",
     "Framöver får du exklusiva erbjudanden, nyheter om kollektioner och utvalda kampanjer direkt i din inkorg.",
     "",
-    `Utforska butiken: ${appUrl}/products`,
+    `Bekräfta & se erbjudanden: ${primaryOfferUrl}`,
     `Kundservice: ${SUPPORT_NOTIFICATION_EMAIL}`,
     "",
     `Avregistrera dig när som helst: ${unsubscribeUrl}`,
@@ -544,10 +565,25 @@ async function sendSubscriberConfirmationEmail(params: {
   unsubscribeToken: string;
   attemptNumber: number;
 }): Promise<BrevoSendResult> {
+  let confirmationUrl: string | undefined;
+  try {
+    const confirmToken = await createRegistrationConfirmationToken({
+      email: params.email,
+      source: "newsletter",
+    });
+    confirmationUrl = buildRegistrationConfirmationUrl(
+      getAppUrl(),
+      confirmToken.token
+    );
+  } catch (tokenErr) {
+    console.error("[Newsletter] createRegistrationConfirmationToken failed:", tokenErr);
+  }
+
   const { subject, html, text, unsubscribeUrl } =
     buildSubscriberConfirmationContent({
       email: params.email,
       unsubscribeToken: params.unsubscribeToken,
+      confirmationUrl,
     });
 
   const brevoStatus = getBrevoConfigStatus();

@@ -1,4 +1,5 @@
 import { createClient, type Client, type Row } from "@libsql/client";
+import { unstable_cache } from "next/cache";
 import type { Category, Product, ProductImage } from "@/types";
 import { isCircleCategorySlug, matchesCircleCategory } from "@/lib/circleCategories";
 import {
@@ -45,6 +46,17 @@ const DEFAULT_IN_STOCK_FALLBACK = 99;
 const DOXA_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minuter (färsk)
 const DOXA_STALE_TTL_MS = 30 * 60 * 1000; // 30 minuter (stale-while-revalidate)
 
+interface DoxaSlimRow {
+  id: number;
+  name: string;
+  slug: string;
+  category: string;
+  price: string;
+  currency: string;
+  sku: string;
+  main_image: string;
+}
+
 interface CachedDoxaEntry {
   product: Product;
   rawCategory: string;
@@ -53,9 +65,12 @@ interface CachedDoxaEntry {
 
 interface DoxaGlobalCache {
   entries: CachedDoxaEntry[];
+  slugToId: Map<string, number>;
   expiresAt: number;
   staleUntil: number;
 }
+
+const DOXA_EPOCH_MS = 1700000000000;
 
 const globalForDoxa = globalThis as typeof globalThis & {
   __doxaListCache?: DoxaGlobalCache;
@@ -467,6 +482,128 @@ function matchesCategoryFilter(
   return requested === mappedSlug || requested === rawSlug;
 }
 
+function mapSlimDoxaRowToEntry(row: DoxaSlimRow): CachedDoxaEntry {
+  const numericId = String(row.id);
+  const productId = `doxa-${numericId}`;
+  const rawName = row.name.trim() || `Produkt ${numericId}`;
+  const name = normalizeProductBrandName(rawName);
+  const sku = row.sku.trim() || null;
+  const slug =
+    row.slug.trim() || `${slugify(rawName).slice(0, 100) || "produkt"}-${numericId}`;
+
+  const rawCategory = row.category.trim() || "Kläder";
+  const targetCategorySlug = resolveShopCategorySlug(rawCategory);
+  const categoryId = `doxa-cat-${slugify(rawCategory) || "klader"}`;
+
+  const images: ProductImage[] = isValidImageUrl(row.main_image)
+    ? [
+        {
+          id: `${productId}-img-0`,
+          product_id: productId,
+          url: row.main_image.trim(),
+          alt: name,
+          sort_order: 0,
+        },
+      ]
+    : [];
+
+  const rawPriceText = row.price || "";
+  const currencyHint = row.currency || "USD";
+  const baseNumericPrice = parseNumericPrice(rawPriceText) ?? 0;
+  const price =
+    baseNumericPrice > 0
+      ? convertToSek(baseNumericPrice, currencyHint, rawPriceText)
+      : 0;
+
+  // Deterministic newest-first ISO timestamp derived from auto-incrementing PK id
+  const created_at = new Date(DOXA_EPOCH_MS + row.id * 1000).toISOString();
+
+  const category: Category = {
+    id: categoryId,
+    name: rawCategory,
+    slug: targetCategorySlug,
+    description: null,
+    image: null,
+    icon: null,
+    is_active: 1,
+    sort_order: 0,
+    created_at,
+  };
+
+  return {
+    rawCategory,
+    rawName,
+    product: {
+      id: productId,
+      sku,
+      name,
+      slug,
+      description: null,
+      price,
+      compare_price: null,
+      stock: DEFAULT_IN_STOCK_FALLBACK,
+      is_active: 1,
+      is_featured: 1,
+      category_id: categoryId,
+      parent_product_id: null,
+      color: null,
+      size: null,
+      created_at,
+      updated_at: created_at,
+      images,
+      category,
+    },
+  };
+}
+
+async function fetchDoxaSlimRowsRaw(client: Client): Promise<DoxaSlimRow[]> {
+  // Select only leading columns stored BEFORE the large JSON overflow columns
+  // (`images_json`, `variants_json`, `attributes_json`) and order by PK `id DESC`
+  // so SQLite avoids chasing ~25 MB of overflow pages (5x-10x faster, ~1 MB wire size).
+  const result = await client.execute(`
+    SELECT
+      id,
+      name,
+      slug,
+      category,
+      price,
+      currency,
+      sku,
+      main_image
+    FROM products
+    ORDER BY id DESC
+  `);
+
+  return result.rows.map((row) => ({
+    id: Number(row.id) || 0,
+    name: typeof row.name === "string" ? row.name : "",
+    slug: typeof row.slug === "string" ? row.slug : "",
+    category: typeof row.category === "string" ? row.category : "",
+    price: typeof row.price === "string" ? row.price : String(row.price ?? ""),
+    currency: typeof row.currency === "string" ? row.currency : "",
+    sku: typeof row.sku === "string" ? row.sku : "",
+    main_image: typeof row.main_image === "string" ? row.main_image : "",
+  }));
+}
+
+const getCachedDoxaSlimRows = unstable_cache(
+  async (): Promise<DoxaSlimRow[]> => {
+    const client = getDoxaClient();
+    if (!client) return [];
+    return fetchDoxaSlimRowsRaw(client);
+  },
+  ["doxa-slim-products-v1"],
+  { revalidate: 300, tags: ["catalog", "doxa-products"] }
+);
+
+async function fetchDoxaSlimRowsWithFallback(client: Client): Promise<DoxaSlimRow[]> {
+  try {
+    return await getCachedDoxaSlimRows();
+  } catch {
+    return fetchDoxaSlimRowsRaw(client);
+  }
+}
+
 async function loadDoxaListEntries(client: Client): Promise<CachedDoxaEntry[]> {
   const now = Date.now();
   const cached = globalForDoxa.__doxaListCache;
@@ -482,40 +619,22 @@ async function loadDoxaListEntries(client: Client): Promise<CachedDoxaEntry[]> {
 
   const promise = (async () => {
     try {
-      // Hämta endast lätta listkolumner (undviker ~25 MB variants_json/images_json/thumbnails_json/description)
-      const result = await client.execute(`
-        SELECT
-          id,
-          name,
-          slug,
-          category,
-          price,
-          currency,
-          sku,
-          COALESCE(
-            NULLIF(TRIM(main_image), ''),
-            CASE WHEN json_valid(images_json) THEN json_extract(images_json, '$[0]') END,
-            CASE WHEN json_valid(thumbnails_json) THEN json_extract(thumbnails_json, '$[0]') END
-          ) AS main_image,
-          CASE WHEN json_valid(images_json) THEN json_extract(images_json, '$[1]') END AS hover_image,
-          colors_json,
-          sizes_json,
-          attributes_json,
-          created_at,
-          updated_at
-        FROM products
-        ORDER BY created_at DESC, id DESC
-      `);
+      const slimRows = await fetchDoxaSlimRowsWithFallback(client);
+      const entries: CachedDoxaEntry[] = new Array(slimRows.length);
+      const slugToId = new Map<string, number>();
 
-      const entries: CachedDoxaEntry[] = result.rows.map((row) => ({
-        product: mapDoxaRowToProduct(row, false),
-        rawCategory: typeof row.category === "string" ? row.category : "",
-        rawName: typeof row.name === "string" ? row.name : "",
-      }));
+      for (let i = 0; i < slimRows.length; i++) {
+        const entry = mapSlimDoxaRowToEntry(slimRows[i]);
+        entries[i] = entry;
+        if (entry.product.slug && slimRows[i].id > 0) {
+          slugToId.set(entry.product.slug, slimRows[i].id);
+        }
+      }
 
       const doneAt = Date.now();
       globalForDoxa.__doxaListCache = {
         entries,
+        slugToId,
         expiresAt: doneAt + DOXA_CACHE_TTL_MS,
         staleUntil: doneAt + DOXA_STALE_TTL_MS,
       };
@@ -634,6 +753,40 @@ export async function getDoxaProductBySlug(
   if (!client || !slug) return null;
 
   try {
+    // Fast path: resolve primary key id from cached list map so SQLite uses
+    // O(1) PRIMARY KEY lookup instead of full-table scanning unindexed `slug`.
+    const cachedId = globalForDoxa.__doxaListCache?.slugToId.get(slug);
+    if (cachedId) {
+      const byCachedId = await client.execute({
+        sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
+        args: [cachedId],
+      });
+      if (byCachedId.rows.length > 0) {
+        const mapped = mapDoxaRowToProduct(byCachedId.rows[0], true);
+        if (mapped.slug === slug) {
+          return mapped;
+        }
+      }
+    }
+
+    // Fallback for slug ending in -<id> (also O(1) PK lookup before full scan)
+    const idMatch = slug.match(/-(\d+)$/);
+    if (idMatch) {
+      const parsedId = Number.parseInt(idMatch[1], 10);
+      if (parsedId !== cachedId) {
+        const byId = await client.execute({
+          sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
+          args: [parsedId],
+        });
+        if (byId.rows.length > 0) {
+          const mapped = mapDoxaRowToProduct(byId.rows[0], true);
+          if (mapped.slug === slug) {
+            return mapped;
+          }
+        }
+      }
+    }
+
     const direct = await client.execute({
       sql: `SELECT * FROM products WHERE slug = ? LIMIT 1`,
       args: [slug],
@@ -641,21 +794,6 @@ export async function getDoxaProductBySlug(
 
     if (direct.rows.length > 0) {
       return mapDoxaRowToProduct(direct.rows[0], true);
-    }
-
-    // Fallback for future Eprolo imports where the `slug` column is empty/null
-    const idMatch = slug.match(/-(\d+)$/);
-    if (idMatch) {
-      const byId = await client.execute({
-        sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
-        args: [Number.parseInt(idMatch[1], 10)],
-      });
-      if (byId.rows.length > 0) {
-        const mapped = mapDoxaRowToProduct(byId.rows[0], true);
-        if (mapped.slug === slug) {
-          return mapped;
-        }
-      }
     }
 
     return null;

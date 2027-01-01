@@ -910,10 +910,10 @@ export default function CheckoutPage() {
                 {appliedCoupon && couponDeduction > 0 && (
                   <div className="flex items-center justify-between text-[#007d49]">
                     <span>
-                      Kupong ({appliedCoupon.discountPercent} % · {appliedCoupon.code}):
+                      Rabattkupong ({appliedCoupon.code}):
                     </span>
-                    <span className="font-semibold text-[#fa6338]">
-                      -{formatPrice(couponDeduction)}
+                    <span className="inline-flex items-center rounded-[2px] bg-[#fff3ef] border border-[#ffd8cc] px-1.5 py-0.5 text-[11.5px] font-extrabold text-[#fa6338]">
+                      &minus;{appliedCoupon.discountPercent} %
                     </span>
                   </div>
                 )}

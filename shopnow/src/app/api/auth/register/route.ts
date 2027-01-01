@@ -1,4 +1,4 @@
-import { after, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import {
@@ -11,17 +11,22 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { name, email, password, marketingConsent } = body;
 
-    if (!email || !password) {
+    const normalizedEmail =
+      typeof email === "string" ? email.trim().toLowerCase() : "";
+    const normalizedName =
+      typeof name === "string" && name.trim() ? name.trim() : null;
+
+    if (!normalizedEmail || !password) {
       return NextResponse.json(
         { error: "E-post och lösenord krävs" },
         { status: 400 }
       );
     }
 
-    // Check if user exists
+    // Check if user exists (case-insensitive)
     const existing = await db.execute({
-      sql: `SELECT id FROM users WHERE email = ?`,
-      args: [email],
+      sql: `SELECT id FROM users WHERE lower(email) = ?`,
+      args: [normalizedEmail],
     });
 
     if (existing.rows.length > 0) {
@@ -36,37 +41,61 @@ export async function POST(request: NextRequest) {
 
     await db.execute({
       sql: `INSERT INTO users (id, name, email, password, role) VALUES (?, ?, ?, ?, 'USER')`,
-      args: [id, name || null, email, hashedPassword],
+      args: [id, normalizedName, normalizedEmail, hashedPassword],
     });
 
-    // Spara marknadsföringsinställning och kör automatiskt flöde:
-    // 1. Välkomstmejl direkt, 2. Erbjudanden & rabattkuponger efter 1 minut, 3. Var 16:e timme
+    // Spara marknadsföringsinställning och kör automatiskt flöde i strikt ordning:
+    // 1. Registreringsbekräftelse direkt (inväntas så den garanterat skickas)
+    // 2. Den aktuella rabattkupongen skickas automatiskt direkt efter bekräftad
+    //    registrering (en kupong åt gången, aldrig alla samtidigt, med varierande produkter)
+    // 3. Därefter skickas nya, icke-upprepade erbjudanden enligt konfigurerat intervall
+    let emailSequence: {
+      confirmationSent: boolean;
+      welcomeSent: boolean;
+      welcomeScheduled: boolean;
+      welcomeScheduledAt?: string;
+      welcomeCouponCode?: string;
+      welcomeDiscountPercent?: number;
+    } = {
+      confirmationSent: false,
+      welcomeSent: false,
+      welcomeScheduled: false,
+    };
+
     try {
-      const optIn = marketingConsent !== false;
+      // GDPR: kräver uttryckligt aktivt samtycke (aldrig opt-out som standard)
+      const optIn = marketingConsent === true;
       await setUserMarketingConsent({
         userId: id,
-        email,
-        name: name || null,
+        email: normalizedEmail,
+        name: normalizedName,
         optIn,
         source: "register",
       });
-      after(async () => {
-        try {
-          await runPostRegistrationEmailSequence({
-            userId: id,
-            email,
-            name: name || null,
-            sendWelcome: optIn,
-          });
-        } catch (seqErr) {
-          console.error("Post-register email sequence failed:", seqErr);
-        }
+
+      const seq = await runPostRegistrationEmailSequence({
+        userId: id,
+        email: normalizedEmail,
+        name: normalizedName,
+        sendWelcome: optIn,
       });
-    } catch (emailPrefErr) {
-      console.error("Post-register email preference hook failed:", emailPrefErr);
+
+      emailSequence = {
+        confirmationSent: seq.confirmation.sent,
+        welcomeSent: Boolean(seq.welcome?.sent),
+        welcomeScheduled: Boolean(seq.welcome?.sent),
+        welcomeScheduledAt: seq.welcome?.scheduledAt,
+        welcomeCouponCode: seq.welcome?.couponCode,
+        welcomeDiscountPercent: seq.welcome?.discountPercent,
+      };
+    } catch (emailErr) {
+      console.error("Post-register email sequence failed:", emailErr);
     }
 
-    return NextResponse.json({ success: true, id }, { status: 201 });
+    return NextResponse.json(
+      { success: true, id, emailSequence },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Registration error:", error);
     return NextResponse.json(

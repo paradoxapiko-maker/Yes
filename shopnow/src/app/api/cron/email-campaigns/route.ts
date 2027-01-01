@@ -1,12 +1,15 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  runSixteenHourCouponAutomation,
+  runAbandonedCartAutomation,
+  runSixteenMinuteCouponAutomation,
   sendMarketingCampaign,
 } from "@/lib/emailMarketing";
+import { getCampaignIntervalMinutes } from "@/lib/marketingConfig";
 import type { AutomatedEmailType } from "@/lib/emailTemplates";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const CRON_TYPES = new Set<AutomatedEmailType>([
   "auto",
@@ -20,8 +23,17 @@ const CRON_TYPES = new Set<AutomatedEmailType>([
 async function isAuthorized(request: NextRequest): Promise<boolean> {
   const cronSecret = process.env.CRON_SECRET?.trim();
   const authHeader = request.headers.get("authorization")?.trim();
+  const querySecret = request.nextUrl.searchParams.get("secret")?.trim();
 
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+  if (cronSecret) {
+    if (
+      authHeader === `Bearer ${cronSecret}` ||
+      (querySecret && querySecret === cronSecret)
+    ) {
+      return true;
+    }
+  } else if (request.headers.get("x-vercel-cron") === "1") {
+    // Allow Vercel's native cron trigger even when CRON_SECRET is not configured
     return true;
   }
 
@@ -37,19 +49,44 @@ async function handleCron(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const rawType = request.nextUrl.searchParams.get("type") ?? "coupon_16h";
+  const rawType = request.nextUrl.searchParams.get("type") ?? "coupon_16m";
 
   try {
-    if (rawType === "coupon_16h" || rawType === "coupon_campaign") {
+    if (rawType === "abandoned_cart") {
       const force = request.nextUrl.searchParams.get("force") === "1";
-      const result = await runSixteenHourCouponAutomation({
-        createdBy: "cron_16h",
+      const result = await runAbandonedCartAutomation({
+        createdBy: "cron_abandoned_cart",
         force,
       });
       return NextResponse.json({
         success: true,
-        type: "coupon_16h",
+        type: "abandoned_cart",
         ...result,
+      });
+    }
+
+    if (
+      rawType === "coupon_16m" ||
+      rawType === "coupon_16h" ||
+      rawType === "coupon_campaign"
+    ) {
+      const force = request.nextUrl.searchParams.get("force") === "1";
+      const [result, abandonedCart] = await Promise.all([
+        runSixteenMinuteCouponAutomation({
+          createdBy: "cron_16m",
+          force,
+        }),
+        runAbandonedCartAutomation({
+          createdBy: "cron_abandoned_cart",
+          force: false,
+        }).catch(() => null),
+      ]);
+      return NextResponse.json({
+        success: true,
+        type: "coupon_16m",
+        intervalMinutes: getCampaignIntervalMinutes(),
+        ...result,
+        abandonedCart,
       });
     }
 

@@ -3,7 +3,9 @@ import { getCategoriesServer, getProductsServer } from "@/lib/catalog";
 import { toCompactProductCard } from "@/lib/productProjection";
 import { diversifyProducts } from "@/lib/productVariation";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
+
+const MAX_INITIAL_SEARCH_RESULTS = 240;
 
 interface SearchPageProps {
   searchParams: Promise<{ q?: string }>;
@@ -11,20 +13,27 @@ interface SearchPageProps {
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const { q } = await searchParams;
-  // Direkt server-läsning utan långsam HTTP-loopback till /api/products
-  const [rawProducts, categories] = await Promise.all([
-    getProductsServer().catch(() => []),
+  const trimmedQuery = q?.trim() || "";
+
+  // Filter on the server so /search never serializes all ~2,400 products into HTML
+  const [matchedProducts, categories] = await Promise.all([
+    trimmedQuery
+      ? getProductsServer({ searchQuery: trimmedQuery }).catch(() => [])
+      : Promise.resolve([]),
     getCategoriesServer().catch(() => []),
   ]);
-  const allProducts = diversifyProducts(rawProducts, {
+
+  const initialProducts = diversifyProducts(matchedProducts, {
     granularity: "broad",
     windowSize: 4,
-  }).map((p) => toCompactProductCard(p, { includeShortDescription: true }));
+  })
+    .slice(0, MAX_INITIAL_SEARCH_RESULTS)
+    .map((p) => toCompactProductCard(p, { includeShortDescription: true }));
 
   return (
     <SearchResultsClient
-      initialQuery={q || ""}
-      allProducts={allProducts}
+      initialQuery={trimmedQuery}
+      allProducts={initialProducts}
       categories={categories}
     />
   );

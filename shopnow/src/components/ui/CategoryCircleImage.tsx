@@ -91,8 +91,9 @@ export default function CategoryCircleImage({
       src={currentUrl}
       alt={alt}
       fill
+      loading="lazy"
+      decoding="async"
       sizes={sizes}
-      unoptimized
       className={`${getCategoryCircleObjectClass(slug)} ${className}`.trim()}
       onError={() => {
         setState({ key: urlsKey, idx: activeIdx + 1 });

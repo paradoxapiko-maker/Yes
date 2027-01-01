@@ -110,7 +110,6 @@ function FeaturedProductCardInner({
               : "opacity-100"
           }`}
           sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
-          unoptimized
         />
 
         {/* Secondary Hover Image — only mounted on desktop hover to save mobile bandwidth & DOM */}
@@ -122,7 +121,6 @@ function FeaturedProductCardInner({
             decoding="async"
             className="object-cover shein-img-zoom opacity-100 transition-opacity duration-300"
             sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
-            unoptimized
           />
         )}
 
@@ -160,7 +158,6 @@ function FeaturedProductCardInner({
                     loading="lazy"
                     decoding="async"
                     className="object-cover"
-                    unoptimized
                     sizes="14px"
                   />
                 </span>

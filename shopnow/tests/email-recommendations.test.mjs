@@ -379,6 +379,125 @@ describe("selectEmailRecommendations", () => {
       false
     );
   });
+
+  it("varies product recommendations across consecutive dispatches and avoids repeating the previous batch even when all products were seen", () => {
+    const catalog = makeMixedCatalog({ withDiscounts: false }); // 8 distinct products
+    const popularCounts = new Map([
+      ["item-1", 100],
+      ["item-2", 90],
+      ["item-3", 80],
+      ["item-4", 70],
+      ["item-5", 60],
+      ["item-6", 50],
+      ["item-7", 40],
+      ["item-8", 30],
+    ]);
+
+    // Dispatch 1 (empty history)
+    const send1 = recs.selectEmailRecommendations({
+      requestedType: "recommendations",
+      catalog,
+      popularCounts,
+      desiredCount: 4,
+      preferVariationIndex: 0,
+      nowMs: NOW_MS,
+    });
+    const ids1 = send1.products.map((p) => p.id);
+    assert.equal(ids1.length, 4);
+
+    // Dispatch 2 with Dispatch 1 recorded in history -> picks completely fresh products
+    const t1 = NOW_MS - 60_000;
+    const historyAfter1 = {
+      recentThemes: ["recommendations"],
+      recentLayoutVariants: [send1.layoutVariant],
+      recentCopyVariants: [send1.copyVariant.key],
+      recentProductIds: new Set(ids1),
+      recentProductSlugs: new Set(send1.products.map((p) => p.slug)),
+      recentPromoCodes: new Set(),
+      lastDiscountSentAt: null,
+      sendsSinceLastDiscount: Number.POSITIVE_INFINITY,
+      productLastSentAt: new Map(ids1.map((id) => [id, t1])),
+      lastDispatchProductIds: new Set(ids1),
+    };
+
+    const send2 = recs.selectEmailRecommendations({
+      requestedType: "recommendations",
+      catalog,
+      popularCounts,
+      history: historyAfter1,
+      desiredCount: 4,
+      preferVariationIndex: 1,
+      nowMs: NOW_MS,
+    });
+    const ids2 = send2.products.map((p) => p.id);
+    assert.equal(ids2.length, 4);
+    for (const id of ids1) {
+      assert.equal(ids2.includes(id), false, `Expected send2 to vary away from ${id}`);
+    }
+
+    // Dispatch 3 when ALL 8 products have been seen -> must NOT repeat send2's batch!
+    const t2 = NOW_MS - 10_000;
+    const allLastSent = new Map([
+      ...ids1.map((id) => [id, t1]),
+      ...ids2.map((id) => [id, t2]),
+    ]);
+    const historyAfter2 = {
+      recentThemes: ["recommendations", "recommendations"],
+      recentLayoutVariants: [send2.layoutVariant],
+      recentCopyVariants: [send2.copyVariant.key],
+      recentProductIds: new Set([...ids1, ...ids2]),
+      recentProductSlugs: new Set([
+        ...send1.products.map((p) => p.slug),
+        ...send2.products.map((p) => p.slug),
+      ]),
+      recentPromoCodes: new Set(),
+      lastDiscountSentAt: null,
+      sendsSinceLastDiscount: Number.POSITIVE_INFINITY,
+      productLastSentAt: allLastSent,
+      lastDispatchProductIds: new Set(ids2),
+    };
+
+    const send3 = recs.selectEmailRecommendations({
+      requestedType: "recommendations",
+      catalog,
+      popularCounts,
+      history: historyAfter2,
+      desiredCount: 4,
+      preferVariationIndex: 2,
+      nowMs: NOW_MS,
+    });
+    const ids3 = send3.products.map((p) => p.id);
+    assert.equal(ids3.length, 4);
+    for (const id of ids2) {
+      assert.equal(
+        ids3.includes(id),
+        false,
+        `Expected send3 to prioritize least-recently-sent products instead of repeating send2 (${id})`
+      );
+    }
+
+    // Varying preferVariationIndex without history also rotates selected products
+    const varA = recs.selectEmailRecommendations({
+      requestedType: "recommendations",
+      catalog,
+      popularCounts,
+      desiredCount: 4,
+      preferVariationIndex: 0,
+      nowMs: NOW_MS,
+    });
+    const varB = recs.selectEmailRecommendations({
+      requestedType: "recommendations",
+      catalog,
+      popularCounts,
+      desiredCount: 4,
+      preferVariationIndex: 1,
+      nowMs: NOW_MS,
+    });
+    assert.notDeepEqual(
+      varA.products.map((p) => p.id),
+      varB.products.map((p) => p.id)
+    );
+  });
 });
 
 describe("renderAutomatedEmail", () => {

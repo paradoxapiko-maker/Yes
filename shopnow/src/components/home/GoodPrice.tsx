@@ -64,8 +64,8 @@ export default function GoodPrice({ products }: GoodPriceProps) {
                   fill
                   loading="lazy"
                   decoding="async"
+                  sizes="(max-width: 640px) 25vw, (max-width: 1024px) 18vw, 15vw"
                   className="object-cover shein-img-zoom"
-                  unoptimized
                 />
 
                 {/* Out of stock */}
@@ -99,7 +99,13 @@ export default function GoodPrice({ products }: GoodPriceProps) {
                         className="text-[10px] sm:text-[11.5px] text-[#999999] line-through leading-none"
                       />
                       {discountPercent !== null && (
-                        <span className="hidden md:inline-flex items-center text-[10px] font-semibold text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[3px] leading-[14px]">
+                        <span className="hidden md:inline-flex items-center gap-0.5 text-[10px] font-bold text-[#fa6338] bg-[#fff4f0] border border-[#fa6338]/70 rounded-[2px] px-[4px] leading-[15px]">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block nw-price-drop-arrow text-[9px] leading-none"
+                          >
+                            ↓
+                          </span>
                           -{discountPercent}%
                         </span>
                       )}

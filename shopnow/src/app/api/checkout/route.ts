@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { sendOrderConfirmationEmail } from "@/lib/email";
+import { sendOrderRecommendationsIfEligible } from "@/lib/emailMarketing";
 import { ensureOrderSchema } from "@/lib/orders";
 
 const FREE_SHIPPING_THRESHOLD = 299;
@@ -257,6 +259,37 @@ export async function POST(request: NextRequest) {
     ];
 
     await db.batch(statements, "write");
+
+    // Skicka orderbekräftelse direkt (får inte blockera/krascha utcheckningen vid e-postfel)
+    try {
+      await sendOrderConfirmationEmail({
+        to: email.trim(),
+        orderNumber,
+        customerName,
+        total,
+        items: [...quantities.entries()].map(([productId, quantity]) => {
+          const product = productMap.get(productId)!;
+          return {
+            name: product.name,
+            quantity,
+            price: product.price,
+          };
+        }),
+      });
+    } catch (emailErr) {
+      console.error("Checkout order confirmation email failed:", emailErr);
+    }
+
+    // Skicka även post-purchase-rekommendationer om kunden samtyckt till marknadsföring
+    void sendOrderRecommendationsIfEligible({
+      orderNumber,
+      userId: orderUserId,
+      email: email.trim().toLowerCase(),
+      customerName,
+      purchasedProductIds: [...quantities.keys()],
+    }).catch((recErr) => {
+      console.error("Checkout post-purchase email failed:", recErr);
+    });
 
     const response = NextResponse.json(
       { success: true, orderId, orderNumber, total },

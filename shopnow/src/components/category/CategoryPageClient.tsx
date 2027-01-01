@@ -252,7 +252,6 @@ const SheinProductCard = memo(function SheinProductCard({
               ? "lg:opacity-0"
               : "opacity-100"
           }`}
-          unoptimized
         />
 
         {/* Desktop hover secondary image swap */}
@@ -264,7 +263,6 @@ const SheinProductCard = memo(function SheinProductCard({
             decoding="async"
             sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
             className="hidden lg:block object-cover shein-img-zoom opacity-100 transition-opacity duration-300"
-            unoptimized
           />
         )}
 
@@ -315,9 +313,10 @@ const SheinProductCard = memo(function SheinProductCard({
                     src={vImg}
                     alt={variant.color || variant.name}
                     fill
+                    loading="lazy"
+                    decoding="async"
                     sizes="14px"
                     className="object-cover"
-                    unoptimized
                   />
                 </span>
               );

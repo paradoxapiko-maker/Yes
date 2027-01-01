@@ -5,6 +5,12 @@ import {
   NOWESTE_LOGO_FILENAME,
 } from "@/lib/emailLayout";
 
+import {
+  getBrevoMarketingListId,
+  getSenderEmail,
+  getSenderName,
+} from "@/lib/marketingConfig";
+
 export const NEWSLETTER_SENDER_NAME = "Noweste";
 export const NEWSLETTER_SENDER_EMAIL = "noreply@noweste.com";
 export const NEWSLETTER_SMS_SENDER_DEFAULT = "Noweste";
@@ -108,7 +114,7 @@ export function getBrevoConfigStatus(): BrevoConfigStatus {
       : smtpConfigured
         ? "brevo_smtp"
         : "none",
-    senderEmail: NEWSLETTER_SENDER_EMAIL,
+    senderEmail: getSenderEmail(),
     smtpHost: smtp?.host || DEFAULT_BREVO_SMTP_HOST,
     smtpPort: smtp?.port || DEFAULT_BREVO_SMTP_PORT,
   };
@@ -218,8 +224,8 @@ async function sendViaBrevoApi(
   const buildPayload = (scheduledAtIso?: string): Record<string, unknown> => {
     const payload: Record<string, unknown> = {
       sender: {
-        name: NEWSLETTER_SENDER_NAME,
-        email: NEWSLETTER_SENDER_EMAIL,
+        name: getSenderName(),
+        email: getSenderEmail(),
       },
       to: [
         {
@@ -385,7 +391,7 @@ async function sendViaBrevoSmtp(
     }
 
     const info = await transporter.sendMail({
-      from: `${NEWSLETTER_SENDER_NAME} <${NEWSLETTER_SENDER_EMAIL}>`,
+      from: `${getSenderName()} <${getSenderEmail()}>`,
       to: options.to,
       subject: options.subject,
       html: options.html,
@@ -715,4 +721,116 @@ export async function sendBrevoTransactionalSms(
       retryable: true,
     };
   }
+}
+
+export interface BrevoContactSyncInput {
+  email: string;
+  name?: string | null;
+  segment?: string | null;
+  marketingOptIn: boolean;
+  consentedAt?: string | null;
+  lastCouponCode?: string | null;
+  listIds?: number[];
+}
+
+/**
+ * Synkroniserar en kunds kontaktprofil, segment och samtyckesstatus till Brevo Contacts API
+ * (`POST /v3/contacts` med `updateEnabled: true`). Påverkar aldrig flödet vid nätverksfel.
+ *
+ * Inputs: `BrevoContactSyncInput`.
+ * Output: `{ synced: boolean; error?: string }`.
+ * Failure modes: fångar fel och returnerar `{ synced: false, error }`.
+ */
+export async function syncBrevoContact(
+  input: BrevoContactSyncInput
+): Promise<{ synced: boolean; error?: string }> {
+  const apiKey = getBrevoApiKey();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  if (!apiKey || !normalizedEmail) {
+    return { synced: false, error: "Brevo API-nyckel eller e-post saknas" };
+  }
+
+  const attributes: Record<string, string | boolean> = {
+    MARKETING_OPT_IN: Boolean(input.marketingOptIn),
+  };
+  if (input.name?.trim()) {
+    const parts = input.name.trim().split(/\s+/);
+    attributes.FIRSTNAME = parts[0];
+    if (parts.length > 1) {
+      attributes.LASTNAME = parts.slice(1).join(" ");
+    }
+  }
+  if (input.segment) {
+    attributes.SEGMENT = input.segment;
+  }
+  if (input.consentedAt) {
+    attributes.CONSENTED_AT = input.consentedAt;
+  }
+  if (input.lastCouponCode) {
+    attributes.LAST_COUPON_CODE = input.lastCouponCode;
+  }
+
+  const configuredListId = getBrevoMarketingListId();
+  const listIds =
+    input.listIds && input.listIds.length > 0
+      ? input.listIds
+      : configuredListId && input.marketingOptIn
+        ? [configuredListId]
+        : undefined;
+
+  const payload: Record<string, unknown> = {
+    email: normalizedEmail,
+    attributes,
+    emailBlacklisted: !input.marketingOptIn,
+    updateEnabled: true,
+    ...(listIds ? { listIds } : {}),
+  };
+
+  try {
+    const response = await fetch(`${BREVO_API_BASE}/contacts`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "api-key": apiKey,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const bodyText = await response.text().catch(() => "");
+      return {
+        synced: false,
+        error: `Brevo Contacts API ${response.status}: ${bodyText.slice(0, 200)}`,
+      };
+    }
+
+    return { synced: true };
+  } catch (error) {
+    return {
+      synced: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Nätverksfel vid synk mot Brevo Contacts",
+    };
+  }
+}
+
+/**
+ * Svartlistar omedelbart en e-postadress för marknadsföringsutskick i Brevo
+ * när kunden avregistrerar sig.
+ *
+ * Inputs: `email` string.
+ * Output: `{ synced: boolean; error?: string }`.
+ * Failure modes: fångar fel internt och kastar aldrig.
+ */
+export async function blacklistBrevoContact(
+  email: string
+): Promise<{ synced: boolean; error?: string }> {
+  return syncBrevoContact({
+    email,
+    marketingOptIn: false,
+    segment: "unsubscribed",
+  });
 }

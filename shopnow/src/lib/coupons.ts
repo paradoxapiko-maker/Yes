@@ -1,14 +1,32 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import { getCampaignIntervalMinutes } from "@/lib/marketingConfig";
 
-export type CouponTierPercent = 15 | 20 | 30 | 40;
+export type CouponTierPercent =
+  | 15
+  | 20
+  | 25
+  | 30
+  | 35
+  | 40
+  | 45
+  | 50
+  | 60
+  | 65
+  | 70
+  | 75
+  | 80
+  | 85
+  | 95
+  | 100;
 
 export type CouponVisualTheme =
   | "candlelight"
   | "coral_flash"
   | "noir_vip"
   | "crimson_drop"
-  | "emerald_fresh";
+  | "emerald_fresh"
+  | "amber_aurora";
 
 export interface CouponTierSpec {
   percent: CouponTierPercent;
@@ -19,56 +37,77 @@ export interface CouponTierSpec {
 }
 
 /**
- * Officiella rabattnivåer för Nowestes automatiska kupongsystem.
- * Rabatternas faktiska värde är tydligt begränsat enligt specifikation:
- * - 15 % rabatt: drar av exakt 2 kr (max 2 kr)
- * - 20 % rabatt: drar av exakt 3 kr (max 3 kr)
- * - 30 % rabatt: drar av exakt 4 kr (max 4 kr)
- * - 40 % rabatt: drar av exakt 6 kr (max 6 kr)
+ * Officiella rabattnivåer för Nowestes kupong- och erbjudandesystem.
+ * Kunderna ser alltid enbart rabattprocenten — aldrig avdragsbeloppet i kronor.
+ * Internt beräknat rabattbelopp i kassan:
+ * - 15 % = 1 kr
+ * - 20 % = 2 kr
+ * - 25 % = 3 kr
+ * - 30 % = 3 kr
+ * - 35 % = 3 kr
+ * - 40 % = 4 kr
+ * - 45 % = 4 kr
+ * - 50 % = 5 kr
+ * - 60 % och uppåt följer en stigande rabattstruktur hela vägen till 100 % (6–13 kr).
  */
-export const COUPON_TIER_ORDER: readonly CouponTierPercent[] = [15, 20, 30, 40];
+export const COUPON_TIER_ORDER: readonly CouponTierPercent[] = [
+  15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 95, 100,
+];
+
+function createTierSpec(
+  percent: CouponTierPercent,
+  maxDeductionSek: number
+): CouponTierSpec {
+  return {
+    percent,
+    maxDeductionSek,
+    label: `${percent} % rabatt`,
+    deductionLabel: `${percent} % rabatt`,
+    badgeText: `${percent} % RABATT`,
+  };
+}
 
 export const COUPON_TIERS: Record<CouponTierPercent, CouponTierSpec> = {
-  15: {
-    percent: 15,
-    maxDeductionSek: 2,
-    label: "15 % rabatt",
-    deductionLabel: "2 kr avdrag",
-    badgeText: "15 % RABATT · MAX 2 KR",
-  },
-  20: {
-    percent: 20,
-    maxDeductionSek: 3,
-    label: "20 % rabatt",
-    deductionLabel: "3 kr avdrag",
-    badgeText: "20 % RABATT · MAX 3 KR",
-  },
-  30: {
-    percent: 30,
-    maxDeductionSek: 4,
-    label: "30 % rabatt",
-    deductionLabel: "4 kr avdrag",
-    badgeText: "30 % RABATT · MAX 4 KR",
-  },
-  40: {
-    percent: 40,
-    maxDeductionSek: 6,
-    label: "40 % rabatt",
-    deductionLabel: "6 kr avdrag",
-    badgeText: "40 % RABATT · MAX 6 KR",
-  },
+  15: createTierSpec(15, 1),
+  20: createTierSpec(20, 2),
+  25: createTierSpec(25, 3),
+  30: createTierSpec(30, 3),
+  35: createTierSpec(35, 3),
+  40: createTierSpec(40, 4),
+  45: createTierSpec(45, 4),
+  50: createTierSpec(50, 5),
+  60: createTierSpec(60, 6),
+  65: createTierSpec(65, 7),
+  70: createTierSpec(70, 8),
+  75: createTierSpec(75, 9),
+  80: createTierSpec(80, 10),
+  85: createTierSpec(85, 11),
+  95: createTierSpec(95, 12),
+  100: createTierSpec(100, 13),
 };
 
-export const COUPON_WELCOME_DELAY_HOURS = 16;
-export const COUPON_WELCOME_DELAY_MINUTES = COUPON_WELCOME_DELAY_HOURS * 60;
+export const COUPON_WELCOME_DELAY_MINUTES = 16;
+export const COUPON_WELCOME_DELAY_HOURS = COUPON_WELCOME_DELAY_MINUTES / 60;
 export const COUPON_WELCOME_DELAY_MS =
-  COUPON_WELCOME_DELAY_HOURS * 60 * 60 * 1000;
+  COUPON_WELCOME_DELAY_MINUTES * 60 * 1000;
 
-export const COUPON_AUTOMATION_INTERVAL_HOURS = 16;
-export const COUPON_AUTOMATION_INTERVAL_MINUTES =
-  COUPON_AUTOMATION_INTERVAL_HOURS * 60;
+export const COUPON_AUTOMATION_INTERVAL_MINUTES = 16;
+export const COUPON_AUTOMATION_INTERVAL_HOURS =
+  COUPON_AUTOMATION_INTERVAL_MINUTES / 60;
 export const COUPON_AUTOMATION_INTERVAL_MS =
-  COUPON_AUTOMATION_INTERVAL_HOURS * 60 * 60 * 1000;
+  COUPON_AUTOMATION_INTERVAL_MINUTES * 60 * 1000;
+
+/**
+ * Returnerar konfigurerat kampanjintervall i millisekunder från miljövariabel
+ * (`EMAIL_CAMPAIGN_INTERVAL_MINUTES`, standard 16 minuter).
+ *
+ * Inputs: none.
+ * Output: number (milliseconds).
+ * Failure modes: never throws.
+ */
+export function getConfiguredCouponIntervalMs(): number {
+  return getCampaignIntervalMinutes() * 60 * 1000;
+}
 
 export type CouponSource =
   | "welcome"
@@ -97,6 +136,8 @@ export interface DiscountCouponRecord {
   external_id: string | null;
   category_slug: string | null;
   category_label: string | null;
+  restrict_to_category?: number;
+  allowed_product_ids_json?: string | null;
   image_url: string | null;
   offer_url: string | null;
   min_order_sek: number;
@@ -124,6 +165,11 @@ export interface ValidatedCoupon {
   source?: CouponSource;
 }
 
+export interface CouponCartItemInput {
+  productId?: string | null;
+  categorySlug?: string | null;
+}
+
 export interface CouponValidationResult {
   valid: boolean;
   coupon?: ValidatedCoupon;
@@ -137,10 +183,12 @@ export interface CouponValidationResult {
     | "EXHAUSTED"
     | "EMAIL_MISMATCH"
     | "MIN_ORDER_NOT_MET"
+    | "CATEGORY_NOT_ELIGIBLE"
+    | "PRODUCT_NOT_ELIGIBLE"
     | "INVALID_SUBTOTAL";
 }
 
-const COUPON_SCHEMA_VERSION = 2;
+const COUPON_SCHEMA_VERSION = 4;
 
 const globalForCoupons = globalThis as typeof globalThis & {
   __couponsSchemaVersion?: number;
@@ -173,6 +221,8 @@ export async function ensureCouponTables(): Promise<void> {
       external_id TEXT,
       category_slug TEXT,
       category_label TEXT,
+      restrict_to_category INTEGER NOT NULL DEFAULT 0,
+      allowed_product_ids_json TEXT,
       image_url TEXT,
       offer_url TEXT,
       min_order_sek REAL NOT NULL DEFAULT 0,
@@ -194,6 +244,8 @@ export async function ensureCouponTables(): Promise<void> {
     ["external_id", "external_id TEXT"],
     ["category_slug", "category_slug TEXT"],
     ["category_label", "category_label TEXT"],
+    ["restrict_to_category", "restrict_to_category INTEGER NOT NULL DEFAULT 0"],
+    ["allowed_product_ids_json", "allowed_product_ids_json TEXT"],
     ["image_url", "image_url TEXT"],
     ["offer_url", "offer_url TEXT"],
     ["min_order_sek", "min_order_sek REAL NOT NULL DEFAULT 0"],
@@ -242,22 +294,68 @@ export async function ensureCouponTables(): Promise<void> {
     ON coupon_redemptions (code, created_at DESC)
   `);
 
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS customer_coupon_dispatches (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      email TEXT NOT NULL,
+      offer_key TEXT NOT NULL,
+      coupon_id TEXT,
+      coupon_code TEXT NOT NULL,
+      discount_percent INTEGER NOT NULL,
+      source TEXT NOT NULL,
+      campaign_id TEXT,
+      email_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'sent',
+      dispatched_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(email, offer_key)
+    )
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS idx_coupon_dispatches_user
+    ON customer_coupon_dispatches (user_id, dispatched_at DESC)
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS idx_coupon_dispatches_email
+    ON customer_coupon_dispatches (email, dispatched_at DESC)
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS idx_coupon_dispatches_code
+    ON customer_coupon_dispatches (coupon_code)
+  `);
+
   globalForCoupons.__couponsSchemaVersion = COUPON_SCHEMA_VERSION;
 }
 
+const COUPON_TIER_SET = new Set<number>(COUPON_TIER_ORDER);
+
 export function isValidCouponTier(value: number): value is CouponTierPercent {
-  return value === 15 || value === 20 || value === 30 || value === 40;
+  return COUPON_TIER_SET.has(value);
 }
 
 /**
  * Mappar en valfri procentnivå (t.ex. från Doxa eller leverantörsflöde) till
- * närmaste stödda Noweste-kupongnivå (15, 20, 30 eller 40).
+ * närmaste stödda Noweste-kupongnivå (15 %–100 %).
  */
 export function normalizeToCouponTier(percent: number): CouponTierPercent {
-  if (!Number.isFinite(percent) || percent <= 17) return 15;
-  if (percent <= 25) return 20;
-  if (percent <= 35) return 30;
-  return 40;
+  if (!Number.isFinite(percent) || percent <= 15) return 15;
+  if (percent >= 100) return 100;
+  if (isValidCouponTier(percent)) return percent;
+
+  let closest: CouponTierPercent = COUPON_TIER_ORDER[0];
+  let bestDiff = Math.abs(percent - closest);
+  for (const tier of COUPON_TIER_ORDER) {
+    const diff = Math.abs(percent - tier);
+    // Vid exakt mittpunkt (t.ex. 55 mellan 50 och 60, eller 90 mellan 85 och 95) väljs högre steg
+    if (diff < bestDiff || (diff === bestDiff && tier > closest)) {
+      closest = tier;
+      bestDiff = diff;
+    }
+  }
+  return closest;
 }
 
 export function getCouponTierSpec(percent: number): CouponTierSpec {
@@ -268,7 +366,7 @@ export function getCouponTierSpec(percent: number): CouponTierSpec {
 }
 
 /**
- * Roterar rabattnivåerna jämnt mellan 15 %, 20 %, 30 % och 40 %.
+ * Roterar rabattnivåerna jämnt genom hela rabattstrukturen (15 %–100 %).
  */
 export function pickNextCouponTier(
   lastTierPercent?: number | null
@@ -281,11 +379,8 @@ export function pickNextCouponTier(
 }
 
 /**
- * Beräknar det faktiska avdraget i kronor enligt kupongens begränsade värde.
- * - 15 % -> 2 kr
- * - 20 % -> 3 kr
- * - 30 % -> 4 kr
- * - 40 % -> 6 kr
+ * Beräknar det faktiska interna avdraget i kronor enligt kupongens rabattstruktur
+ * (15 %=1 kr, 20 %=2 kr, 25–35 %=3 kr, 40–45 %=4 kr, 50 %=5 kr, stigande upp till 100 %=13 kr).
  * Drar aldrig av mer än delsumman och aldrig ett negativt belopp.
  */
 export function calculateCouponDeduction(
@@ -338,6 +433,7 @@ const VALID_THEMES = new Set<CouponVisualTheme>([
   "noir_vip",
   "crimson_drop",
   "emerald_fresh",
+  "amber_aurora",
 ]);
 
 function mapCouponRow(row: Record<string, unknown>): DiscountCouponRecord {
@@ -379,6 +475,11 @@ function mapCouponRow(row: Record<string, unknown>): DiscountCouponRecord {
       typeof row.category_slug === "string" ? row.category_slug : null,
     category_label:
       typeof row.category_label === "string" ? row.category_label : null,
+    restrict_to_category: Number(row.restrict_to_category ?? 0) === 1 ? 1 : 0,
+    allowed_product_ids_json:
+      typeof row.allowed_product_ids_json === "string"
+        ? row.allowed_product_ids_json
+        : null,
     image_url: typeof row.image_url === "string" ? row.image_url : null,
     offer_url: typeof row.offer_url === "string" ? row.offer_url : null,
     min_order_sek:
@@ -394,8 +495,108 @@ function mapCouponRow(row: Record<string, unknown>): DiscountCouponRecord {
 }
 
 /**
+ * Kontrollerar om en kund redan har en aktiv, outgången och oanvänd identisk kupong
+ * (samma rabattprocent + källa/kampanj + ev. kategori) så att samma kund aldrig får
+ * flera identiska kuponger av misstag.
+ *
+ * Inputs: customer identity and coupon signature fields.
+ * Output: matching `DiscountCouponRecord` or `null`.
+ * Failure modes: returns `null` if no duplicate exists; throws on DB errors.
+ */
+export async function findExistingActiveCustomerCoupon(params: {
+  userId?: string | null;
+  email?: string | null;
+  tierPercent: CouponTierPercent;
+  source: CouponSource;
+  campaignId?: string | null;
+  categorySlug?: string | null;
+  nowMs?: number;
+}): Promise<DiscountCouponRecord | null> {
+  const normalizedEmail = params.email?.trim().toLowerCase() || null;
+  if (!params.userId && !normalizedEmail) return null;
+
+  await ensureCouponTables();
+  const nowIso = new Date(params.nowMs ?? Date.now()).toISOString();
+
+  const conditions: string[] = [
+    "is_active = 1",
+    "discount_percent = ?",
+    "source = ?",
+    "expires_at > ?",
+    "used_count < max_uses",
+  ];
+  const args: Array<string | number | null> = [
+    params.tierPercent,
+    params.source,
+    nowIso,
+  ];
+
+  if (params.userId && normalizedEmail) {
+    conditions.push("(user_id = ? OR lower(email) = ?)");
+    args.push(params.userId, normalizedEmail);
+  } else if (params.userId) {
+    conditions.push("user_id = ?");
+    args.push(params.userId);
+  } else if (normalizedEmail) {
+    conditions.push("lower(email) = ?");
+    args.push(normalizedEmail);
+  }
+
+  if (params.campaignId) {
+    conditions.push("campaign_id = ?");
+    args.push(params.campaignId);
+  } else if (params.categorySlug) {
+    conditions.push("category_slug = ?");
+    args.push(params.categorySlug.trim());
+  }
+
+  const res = await db.execute({
+    sql: `
+      SELECT * FROM discount_coupons
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+    args,
+  });
+
+  if (res.rows.length === 0) return null;
+  return mapCouponRow(res.rows[0] as unknown as Record<string, unknown>);
+}
+
+/**
+ * Inaktiverar automatiskt alla utgångna eller förbrukade rabattkuponger i databasen.
+ *
+ * Inputs: optional `nowMs` timestamp.
+ * Output: number of deactivated coupon rows.
+ * Failure modes: returns 0 and logs on database failure.
+ */
+export async function deactivateExpiredCoupons(
+  nowMs = Date.now()
+): Promise<number> {
+  try {
+    await ensureCouponTables();
+    const nowIso = new Date(nowMs).toISOString();
+    const res = await db.execute({
+      sql: `
+        UPDATE discount_coupons
+        SET is_active = 0, updated_at = ?
+        WHERE is_active = 1
+          AND (expires_at <= ? OR used_count >= max_uses)
+      `,
+      args: [nowIso, nowIso],
+    });
+    return Number(res.rowsAffected ?? 0);
+  } catch (error) {
+    console.error("deactivateExpiredCoupons error:", error);
+    return 0;
+  }
+}
+
+/**
  * Skapar och sparar en ny tidsbegränsad rabattkupong i databasen med stöd för
- * visuell kupongbild, målkategori, direktlänk och villkor.
+ * visuell kupongbild, målkategori, produktbegränsningar, direktlänk, villkor
+ * och automatiskt dubblettskydd per kund.
  */
 export async function createDiscountCoupon(params: {
   tierPercent: CouponTierPercent;
@@ -411,6 +612,9 @@ export async function createDiscountCoupon(params: {
   explicitCode?: string | null;
   categorySlug?: string | null;
   categoryLabel?: string | null;
+  restrictToCategory?: boolean;
+  allowedProductIds?: readonly string[] | null;
+  preventDuplicate?: boolean;
   imageUrl?: string | null;
   offerUrl?: string | null;
   minOrderSek?: number;
@@ -423,6 +627,22 @@ export async function createDiscountCoupon(params: {
   await ensureCouponTables();
   const tier = COUPON_TIERS[params.tierPercent];
   const nowMs = params.nowMs ?? Date.now();
+
+  if (params.preventDuplicate) {
+    const existingDuplicate = await findExistingActiveCustomerCoupon({
+      userId: params.userId,
+      email: params.email,
+      tierPercent: tier.percent,
+      source: params.source,
+      campaignId: params.campaignId,
+      categorySlug: params.categorySlug,
+      nowMs,
+    });
+    if (existingDuplicate) {
+      return existingDuplicate;
+    }
+  }
+
   const validHours =
     typeof params.validHours === "number" && params.validHours > 0
       ? params.validHours
@@ -441,6 +661,12 @@ export async function createDiscountCoupon(params: {
     params.minOrderSek > 0
       ? Math.round(params.minOrderSek)
       : 0;
+  const restrictToCategory = params.restrictToCategory ? 1 : 0;
+  const cleanAllowedProducts = (params.allowedProductIds ?? [])
+    .map((id) => String(id).trim())
+    .filter(Boolean);
+  const allowedProductIdsJson =
+    cleanAllowedProducts.length > 0 ? JSON.stringify(cleanAllowedProducts) : null;
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = `cpn-${crypto.randomUUID().slice(0, 12)}`;
@@ -455,11 +681,12 @@ export async function createDiscountCoupon(params: {
             id, code, discount_percent, max_deduction_sek, user_id, email,
             campaign_id, campaign_label, source, expires_at, valid_from,
             max_uses, used_count, is_active, external_source, external_id,
-            category_slug, category_label, image_url, offer_url,
+            category_slug, category_label, restrict_to_category, allowed_product_ids_json,
+            image_url, offer_url,
             min_order_sek, terms_text, visual_theme, synced_at,
             created_at, updated_at
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         args: [
           id,
@@ -478,6 +705,8 @@ export async function createDiscountCoupon(params: {
           params.externalId ?? null,
           params.categorySlug?.trim() || null,
           params.categoryLabel?.trim() || null,
+          restrictToCategory,
+          allowedProductIdsJson,
           params.imageUrl?.trim() || null,
           params.offerUrl?.trim() || null,
           minOrderSek,
@@ -508,6 +737,8 @@ export async function createDiscountCoupon(params: {
         external_id: params.externalId ?? null,
         category_slug: params.categorySlug?.trim() || null,
         category_label: params.categoryLabel?.trim() || null,
+        restrict_to_category: restrictToCategory,
+        allowed_product_ids_json: allowedProductIdsJson,
         image_url: params.imageUrl?.trim() || null,
         offer_url: params.offerUrl?.trim() || null,
         min_order_sek: minOrderSek,
@@ -824,6 +1055,317 @@ export async function getActiveSyncedCoupons(
 }
 
 /**
+ * Hämtar aktiva globala eller externt synkade kampanjkuponger som uppfyller
+ * start-/slutdatum, aktivitetsstatus och användningsgräns.
+ * Exkluderar engångskuponger bundna till enskilda besökare eller andra kunder.
+ *
+ * Inputs: optional `nowMs` and `limit`.
+ * Output: eligible `DiscountCouponRecord[]` ordered by discount_percent DESC, updated_at DESC.
+ * Failure modes: returns `[]` on DB read error.
+ */
+export async function getActiveCampaignCoupons(
+  nowMs = Date.now(),
+  limit = 30
+): Promise<DiscountCouponRecord[]> {
+  try {
+    await ensureCouponTables();
+    const nowIso = new Date(nowMs).toISOString();
+    const res = await db.execute({
+      sql: `
+        SELECT * FROM discount_coupons
+        WHERE is_active = 1
+          AND user_id IS NULL
+          AND email IS NULL
+          AND (external_source IS NOT NULL OR max_uses > 1)
+          AND expires_at > ?
+          AND (valid_from IS NULL OR valid_from <= ?)
+          AND used_count < max_uses
+        ORDER BY discount_percent DESC, updated_at DESC
+        LIMIT ?
+      `,
+      args: [nowIso, nowIso, Math.max(1, Math.min(limit, 100))],
+    });
+    return res.rows.map((r) =>
+      mapCouponRow(r as unknown as Record<string, unknown>)
+    );
+  } catch (error) {
+    console.error("getActiveCampaignCoupons error:", error);
+    return [];
+  }
+}
+
+/**
+ * Hämtar aktiva, förskapade personliga rabattkuponger (t.ex. skapade manuellt
+ * för en specifik kund) som uppfyller sina villkor och kan skickas till kunden.
+ *
+ * Inputs: `{ userId, email, nowMs, limit }`.
+ * Output: `DiscountCouponRecord[]`.
+ * Failure modes: returns `[]` on DB read error.
+ */
+export async function getPendingPersonalCouponsForCustomer(params: {
+  userId?: string | null;
+  email?: string | null;
+  nowMs?: number;
+  limit?: number;
+}): Promise<DiscountCouponRecord[]> {
+  const userId = params.userId?.trim() || null;
+  const email = params.email?.trim().toLowerCase() || null;
+  if (!userId && !email) return [];
+
+  try {
+    await ensureCouponTables();
+    const nowIso = new Date(params.nowMs ?? Date.now()).toISOString();
+    const ownerClause =
+      userId && email
+        ? "(user_id = ? OR lower(email) = ?)"
+        : userId
+          ? "user_id = ?"
+          : "lower(email) = ?";
+    const ownerArgs = userId && email ? [userId, email] : [userId || email!];
+    const limit = Math.max(1, Math.min(params.limit ?? 20, 50));
+
+    const res = await db.execute({
+      sql: `
+        SELECT * FROM discount_coupons
+        WHERE is_active = 1
+          AND source = 'manual'
+          AND ${ownerClause}
+          AND expires_at > ?
+          AND (valid_from IS NULL OR valid_from <= ?)
+          AND used_count < max_uses
+        ORDER BY discount_percent DESC, created_at DESC
+        LIMIT ?
+      `,
+      args: [...ownerArgs, nowIso, nowIso, limit],
+    });
+    return res.rows.map((r) =>
+      mapCouponRow(r as unknown as Record<string, unknown>)
+    );
+  } catch (error) {
+    console.error("getPendingPersonalCouponsForCustomer error:", error);
+    return [];
+  }
+}
+
+export interface CustomerDispatchedCouponHistory {
+  offerKeys: Set<string>;
+  couponCodes: Set<string>;
+  tiers: Set<number>;
+}
+
+/**
+ * Hämtar historik över alla rabattkuponger och erbjudanden som redan har
+ * skickats till en kund, så att samma rabattkupong aldrig skickas upprepade
+ * gånger till samma kund.
+ *
+ * Inputs: `{ userId, email }`.
+ * Output: `CustomerDispatchedCouponHistory`.
+ * Failure modes: returns empty sets if tables cannot be queried.
+ */
+export async function getCustomerDispatchedCouponHistory(params: {
+  userId?: string | null;
+  email?: string | null;
+}): Promise<CustomerDispatchedCouponHistory> {
+  const offerKeys = new Set<string>();
+  const couponCodes = new Set<string>();
+  const tiers = new Set<number>();
+
+  const userId = params.userId?.trim() || null;
+  const email = params.email?.trim().toLowerCase() || null;
+  if (!userId && !email) {
+    return { offerKeys, couponCodes, tiers };
+  }
+
+  try {
+    await ensureCouponTables();
+    const ownerClause =
+      userId && email
+        ? "(user_id = ? OR lower(email) = ?)"
+        : userId
+          ? "user_id = ?"
+          : "lower(email) = ?";
+    const ownerArgs = userId && email ? [userId, email] : [userId || email!];
+
+    const [dispatchRes, legacyRes] = await Promise.all([
+      db.execute({
+        sql: `
+          SELECT offer_key, coupon_code, discount_percent
+          FROM customer_coupon_dispatches
+          WHERE status IN ('sending', 'sent')
+            AND ${ownerClause}
+        `,
+        args: ownerArgs,
+      }),
+      db.execute({
+        sql: `
+          SELECT code, discount_percent, campaign_id, external_source, external_id, source
+          FROM discount_coupons
+          WHERE source IN ('welcome', 'automation_16h')
+            AND (campaign_id IS NULL OR campaign_id != 'abandoned-cart')
+            AND ${ownerClause}
+        `,
+        args: ownerArgs,
+      }),
+    ]);
+
+    for (const row of dispatchRes.rows) {
+      const key = typeof row.offer_key === "string" ? row.offer_key.trim() : "";
+      const code =
+        typeof row.coupon_code === "string"
+          ? row.coupon_code.trim().toUpperCase()
+          : "";
+      const pct = Number(row.discount_percent ?? 0);
+      if (key) offerKeys.add(key);
+      if (code) couponCodes.add(code);
+      if (Number.isFinite(pct) && pct > 0 && key.startsWith("offer-")) {
+        tiers.add(pct);
+      }
+    }
+
+    for (const row of legacyRes.rows) {
+      const code =
+        typeof row.code === "string" ? row.code.trim().toUpperCase() : "";
+      const pct = Number(row.discount_percent ?? 0);
+      const extSrc =
+        typeof row.external_source === "string" ? row.external_source : null;
+      const extId =
+        typeof row.external_id === "string" ? row.external_id : null;
+      const campId =
+        typeof row.campaign_id === "string" ? row.campaign_id : null;
+
+      if (code) couponCodes.add(code);
+      if (extSrc && extId) {
+        offerKeys.add(`ext:${extSrc}:${extId}`);
+      } else if (campId && campId.startsWith("offer-")) {
+        offerKeys.add(campId);
+      } else if (Number.isFinite(pct) && pct > 0) {
+        offerKeys.add(`offer-${pct}`);
+      }
+      if (Number.isFinite(pct) && pct > 0) {
+        tiers.add(pct);
+      }
+    }
+  } catch (error) {
+    console.error("getCustomerDispatchedCouponHistory error:", error);
+  }
+
+  return { offerKeys, couponCodes, tiers };
+}
+
+/**
+ * Atomisk reservation av en kupongleverans per kund (`UNIQUE(email, offer_key)`)
+ * så att inte ens samtidiga processer kan skicka samma rabattkupong dubbelt.
+ *
+ * Inputs: customer identity, `offerKey`, coupon metadata, `emailType`.
+ * Output: `{ reserved: boolean; dispatchId: string | null }`.
+ * Failure modes: returns `{ reserved: false, dispatchId: null }` on duplicate or error.
+ */
+export async function reserveCustomerCouponDispatch(params: {
+  userId?: string | null;
+  email: string;
+  offerKey: string;
+  couponId?: string | null;
+  couponCode: string;
+  discountPercent: CouponTierPercent;
+  source: CouponSource;
+  campaignId?: string | null;
+  emailType: string;
+  nowMs?: number;
+}): Promise<{ reserved: boolean; dispatchId: string | null }> {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const offerKey = params.offerKey.trim();
+  const couponCode = params.couponCode.trim().toUpperCase();
+  if (!normalizedEmail || !offerKey || !couponCode) {
+    return { reserved: false, dispatchId: null };
+  }
+
+  try {
+    await ensureCouponTables();
+    const dispatchId = `cdisp-${crypto.randomUUID().slice(0, 12)}`;
+    const dispatchedAt = new Date(params.nowMs ?? Date.now()).toISOString();
+
+    const res = await db.execute({
+      sql: `
+        INSERT OR IGNORE INTO customer_coupon_dispatches (
+          id, user_id, email, offer_key, coupon_id, coupon_code,
+          discount_percent, source, campaign_id, email_type, status, dispatched_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sending', ?)
+      `,
+      args: [
+        dispatchId,
+        params.userId ?? null,
+        normalizedEmail,
+        offerKey,
+        params.couponId ?? null,
+        couponCode,
+        params.discountPercent,
+        params.source,
+        params.campaignId ?? null,
+        params.emailType,
+        dispatchedAt,
+      ],
+    });
+
+    if ((res.rowsAffected ?? 0) === 0) {
+      return { reserved: false, dispatchId: null };
+    }
+    return { reserved: true, dispatchId };
+  } catch (error) {
+    console.error("reserveCustomerCouponDispatch error:", error);
+    return { reserved: false, dispatchId: null };
+  }
+}
+
+/**
+ * Markerar en reserverad kupongleverans som skickad efter lyckat e-postutskick.
+ */
+export async function markCustomerCouponDispatchSent(
+  dispatchId: string,
+  updates?: { couponId?: string | null; couponCode?: string | null }
+): Promise<void> {
+  if (!dispatchId) return;
+  try {
+    await ensureCouponTables();
+    await db.execute({
+      sql: `
+        UPDATE customer_coupon_dispatches
+        SET status = 'sent',
+            coupon_id = COALESCE(?, coupon_id),
+            coupon_code = COALESCE(?, coupon_code)
+        WHERE id = ?
+      `,
+      args: [
+        updates?.couponId ?? null,
+        updates?.couponCode ? updates.couponCode.trim().toUpperCase() : null,
+        dispatchId,
+      ],
+    });
+  } catch (error) {
+    console.error("markCustomerCouponDispatchSent error:", error);
+  }
+}
+
+/**
+ * Släpper en kupongreservation om e-postutskicket misslyckades tillfälligt så att
+ * kunden inte blockeras permanent vid omförsök.
+ */
+export async function releaseCustomerCouponDispatch(
+  dispatchId: string
+): Promise<void> {
+  if (!dispatchId) return;
+  try {
+    await ensureCouponTables();
+    await db.execute({
+      sql: `DELETE FROM customer_coupon_dispatches WHERE id = ? AND status = 'sending'`,
+      args: [dispatchId],
+    });
+  } catch (error) {
+    console.error("releaseCustomerCouponDispatch error:", error);
+  }
+}
+
+/**
  * Validerar en rabattkod mot databasen och beräknar exakt avdrag i kr.
  * Med `allowEmptyCartPreview: true` kan en kupong föraktiveras direkt via
  * länk från e-post innan kunden lagt produkter i kundvagnen.
@@ -832,6 +1374,7 @@ export async function validateCouponCode(params: {
   code: string;
   subtotalSek: number;
   email?: string | null;
+  cartItems?: readonly CouponCartItemInput[];
   nowMs?: number;
   allowEmptyCartPreview?: boolean;
 }): Promise<CouponValidationResult> {
@@ -873,19 +1416,34 @@ export async function validateCouponCode(params: {
   return evaluateCouponRecord(record, {
     subtotalSek: params.subtotalSek,
     email: params.email,
+    cartItems: params.cartItems,
     nowMs: params.nowMs,
     allowEmptyCartPreview: params.allowEmptyCartPreview,
   });
 }
 
+function parseAllowedProductIds(raw?: string | null): string[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((v) => String(v).trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Ren valideringsfunktion för ett kupongobjekt (enkel att enhetstesta).
+ * Validerar aktivitet, start- och slutdatum, användningsgräns, e-postkoppling,
+ * minsta ordervärde samt eventuella kategori- och produktbegränsningar.
  */
 export function evaluateCouponRecord(
   record: DiscountCouponRecord,
   params: {
     subtotalSek: number;
     email?: string | null;
+    cartItems?: readonly CouponCartItemInput[];
     nowMs?: number;
     allowEmptyCartPreview?: boolean;
   }
@@ -951,6 +1509,41 @@ export function evaluateCouponRecord(
       errorCode: "MIN_ORDER_NOT_MET",
       error: `Minsta ordervärde för denna kupong är ${Math.ceil(record.min_order_sek)} kr.`,
     };
+  }
+
+  const cartItems = params.cartItems ?? [];
+  if (!params.allowEmptyCartPreview && cartItems.length > 0) {
+    const allowedProducts = parseAllowedProductIds(record.allowed_product_ids_json);
+    if (allowedProducts.length > 0) {
+      const allowedSet = new Set(allowedProducts);
+      const hasEligibleProduct = cartItems.some(
+        (item) => item.productId && allowedSet.has(item.productId)
+      );
+      if (!hasEligibleProduct) {
+        return {
+          valid: false,
+          errorCode: "PRODUCT_NOT_ELIGIBLE",
+          error:
+            "Rabattkoden gäller endast för utvalda produkter som inte finns i din varukorg.",
+        };
+      }
+    }
+
+    if (record.restrict_to_category === 1 && record.category_slug) {
+      const targetSlug = record.category_slug.trim().toLowerCase();
+      const hasEligibleCategory = cartItems.some(
+        (item) =>
+          typeof item.categorySlug === "string" &&
+          item.categorySlug.trim().toLowerCase() === targetSlug
+      );
+      if (!hasEligibleCategory) {
+        return {
+          valid: false,
+          errorCode: "CATEGORY_NOT_ELIGIBLE",
+          error: `Rabattkoden gäller endast för kategorin ${record.category_label || record.category_slug}.`,
+        };
+      }
+    }
   }
 
   const deductedSek =

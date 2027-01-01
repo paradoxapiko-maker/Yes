@@ -6,8 +6,10 @@ import Navbar from "@/components/layout/Navbar";
 import FooterWrapper from "@/components/layout/FooterWrapper";
 import { LocaleSync } from "@/components/layout/SheinLocaleSelector";
 import NavigationProgress from "@/components/ui/animations/NavigationProgress";
-import SheinAiSupportWidget from "@/components/support/SheinAiSupportWidget";
+import SheinAiSupportLauncher from "@/components/support/SheinAiSupportLauncher";
 import CouponUrlSync from "@/components/cart/CouponUrlSync";
+import CustomerActivityTracker from "@/components/marketing/CustomerActivityTracker";
+import PostConfirmationOffersExperience from "@/components/marketing/PostConfirmationOffersExperience";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,16 +39,35 @@ export default function RootLayout({
       lang="sv"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <link
+          rel="preconnect"
+          href="https://shopifyfile.oss-us-west-1.aliyuncs.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="dns-prefetch"
+          href="https://shopifyfile.oss-us-west-1.aliyuncs.com"
+        />
+        <link
+          rel="preconnect"
+          href="https://m.media-amazon.com"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://m.media-amazon.com" />
+      </head>
       <body className="min-h-full flex flex-col">
         <LocaleSync />
         <Suspense fallback={null}>
           <NavigationProgress />
           <CouponUrlSync />
+          <PostConfirmationOffersExperience />
+          <CustomerActivityTracker />
         </Suspense>
         <Navbar />
         <div className="flex-1">{children}</div>
         <FooterWrapper />
-        <SheinAiSupportWidget />
+        <SheinAiSupportLauncher />
       </body>
     </html>
   );

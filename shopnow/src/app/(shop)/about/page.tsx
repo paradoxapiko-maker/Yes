@@ -2,13 +2,15 @@ import Link from "next/link";
 import {
   ArrowRight,
   ChevronRight,
-  CreditCard,
-  Headphones,
   Package,
-  RefreshCw,
-  ShieldCheck,
-  Truck,
 } from "lucide-react";
+import {
+  AppointmentIcon,
+  CustomerService01Icon,
+  DeliveryTruck01Icon,
+  PaymentSuccessIcon,
+  ReloadIcon,
+} from "@/components/ui/CustomIcons";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -52,31 +54,31 @@ const CUSTOMER_PROMISES = [
       "Utvalda produkter i flera kategorier, enkelt tillgängliga via vår sök- och kategorinavigering.",
   },
   {
-    icon: Truck,
+    icon: DeliveryTruck01Icon,
     title: "Spårbara leveranser",
     description:
       "Standardfrakt (2–4 arbetsdagar, fri över 390 kr) och Expressfrakt (1–2 arbetsdagar) inom Sverige.",
   },
   {
-    icon: RefreshCw,
+    icon: ReloadIcon,
     title: "30 dagars öppet köp",
     description:
       "Enkel returprocess med gratis returfrakt och 3 års reklamationsrätt enligt konsumentköplagen.",
   },
   {
-    icon: CreditCard,
+    icon: PaymentSuccessIcon,
     title: "Säkra betalningar",
     description:
       "Krypterad kassa via Stripe med Visa, Mastercard, Swish, Klarna och Apple Pay.",
   },
   {
-    icon: ShieldCheck,
+    icon: AppointmentIcon,
     title: "Tydliga villkor",
     description:
       "Priser inklusive svensk moms, klara frakt- och returvillkor samt trygg hantering av personuppgifter.",
   },
   {
-    icon: Headphones,
+    icon: CustomerService01Icon,
     title: "Kundservice & självhjälp",
     description:
       "Följ dina ordrar direkt under Mina beställningar eller kontakta vår support på support@noweste.com.",

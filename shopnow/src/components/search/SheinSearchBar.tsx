@@ -71,27 +71,34 @@ export function clearRecentSearches(): void {
 }
 
 /**
- * Modulcache för befintliga produkter från GET /api/products
- * så att sökförslag och produktförslag visas direkt utan onödiga anrop.
+ * Lättviktig klientcache per sökfråga mot GET /api/products?q=...&limit=12&compact=1
+ * så att sökfältet aldrig laddar ner hela produktkatalogen (~1,5 MB) vid fokus.
  */
-let cachedProducts: Product[] | null = null;
-let productsPromise: Promise<Product[]> | null = null;
+const MAX_QUERY_CACHE_ENTRIES = 40;
+const queryResultCache = new Map<string, Product[]>();
 
-async function loadProductsForSearch(): Promise<Product[]> {
-  if (cachedProducts) return cachedProducts;
-  if (!productsPromise) {
-    productsPromise = fetch("/api/products?compact=1")
-      .then((res) => (res.ok ? (res.json() as Promise<Product[]>) : []))
-      .then((data) => {
-        cachedProducts = Array.isArray(data) ? data : [];
-        return cachedProducts;
-      })
-      .catch(() => {
-        productsPromise = null;
-        return [];
-      });
+async function searchProductsRemote(
+  rawQuery: string,
+  signal?: AbortSignal
+): Promise<Product[]> {
+  const key = rawQuery.trim().toLowerCase();
+  if (!key) return [];
+  const cached = queryResultCache.get(key);
+  if (cached) return cached;
+
+  const res = await fetch(
+    `/api/products?q=${encodeURIComponent(rawQuery.trim())}&limit=12&compact=1`,
+    { signal }
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as Product[];
+  const list = Array.isArray(data) ? data : [];
+  if (queryResultCache.size >= MAX_QUERY_CACHE_ENTRIES) {
+    const oldest = queryResultCache.keys().next().value;
+    if (oldest) queryResultCache.delete(oldest);
   }
-  return productsPromise;
+  queryResultCache.set(key, list);
+  return list;
 }
 
 /**
@@ -129,24 +136,55 @@ function HighlightedSuggestion({
   );
 }
 
-function useSheinSearchData(categories: Category[], enabled: boolean) {
-  const [products, setProducts] = useState<Product[]>(cachedProducts ?? []);
-  const [loaded, setLoaded] = useState<boolean>(cachedProducts !== null);
+function useSheinSearchData(
+  categories: Category[],
+  enabled: boolean,
+  query: string
+) {
+  const [fetchedState, setFetchedState] = useState<{
+    key: string;
+    products: Product[];
+  }>({ key: "", products: [] });
   const [recent, setRecent] = useState<string[]>([]);
 
+  const trimmed = query.trim();
+  const normalizedKey = trimmed.toLowerCase();
+  const cachedForKey =
+    enabled && normalizedKey ? queryResultCache.get(normalizedKey) : undefined;
+
   useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    loadProductsForSearch().then((data) => {
-      if (active) {
-        setProducts(data);
-        setLoaded(true);
-      }
-    });
+    if (!enabled || !normalizedKey || cachedForKey) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchProductsRemote(trimmed, controller.signal)
+        .then((data) => {
+          if (!controller.signal.aborted) {
+            setFetchedState({ key: normalizedKey, products: data });
+          }
+        })
+        .catch(() => {
+          // Ignorera avbrutna förfrågningar
+        });
+    }, 150);
+
     return () => {
-      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [enabled]);
+  }, [enabled, trimmed, normalizedKey, cachedForKey]);
+
+  const matchedProducts = useMemo(() => {
+    if (!enabled || !normalizedKey) return [];
+    if (cachedForKey) return cachedForKey;
+    return fetchedState.key === normalizedKey ? fetchedState.products : [];
+  }, [enabled, normalizedKey, cachedForKey, fetchedState]);
+
+  const loaded =
+    Boolean(normalizedKey) &&
+    (Boolean(cachedForKey) || fetchedState.key === normalizedKey);
 
   const refreshRecent = useCallback(() => {
     setRecent(getRecentSearches());
@@ -168,17 +206,9 @@ function useSheinSearchData(categories: Category[], enabled: boolean) {
         return { textSuggestions: [] as string[], productMatches: [] as Product[] };
       }
 
-      // Matchande produkter (samma fält som /search: namn + beskrivning + kategori)
-      const productMatches = products
-        .filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            (p.description?.toLowerCase().includes(q) ?? false) ||
-            (p.category?.name.toLowerCase().includes(q) ?? false)
-        )
-        .slice(0, 4);
+      const productMatches = matchedProducts.slice(0, 4);
 
-      // Bygg dedupade textförslag från kategorier, trendande sökord och produktnamn
+      // Bygg dedupade textförslag från kategorier, trendande sökord och matchande produktnamn
       const seen = new Set<string>();
       const textSuggestions: string[] = [];
 
@@ -194,7 +224,7 @@ function useSheinSearchData(categories: Category[], enabled: boolean) {
 
       for (const h of HOT_SEARCH_TERMS) addIfMatch(h.term);
       for (const c of categories) addIfMatch(c.name);
-      for (const p of products) {
+      for (const p of matchedProducts) {
         if (textSuggestions.length >= 8) break;
         addIfMatch(p.name);
       }
@@ -204,7 +234,7 @@ function useSheinSearchData(categories: Category[], enabled: boolean) {
         productMatches,
       };
     },
-    [products, categories]
+    [matchedProducts, categories]
   );
 
   return {
@@ -254,7 +284,6 @@ function ProductSuggestionList({
                       fill
                       sizes="42px"
                       className="object-cover"
-                      unoptimized
                     />
                   ) : (
                     <span className="absolute inset-0 flex items-center justify-center">
@@ -319,7 +348,7 @@ export function SheinDesktopSearchBar({
     recordSearch,
     removeHistory,
     computeSuggestions,
-  } = useSheinSearchData(categories, open);
+  } = useSheinSearchData(categories, open, q);
 
   const { textSuggestions, productMatches } = useMemo(
     () => computeSuggestions(q),
@@ -602,7 +631,7 @@ export function SheinMobileSearchBar({
     recordSearch,
     removeHistory,
     computeSuggestions,
-  } = useSheinSearchData(categories, overlayOpen);
+  } = useSheinSearchData(categories, overlayOpen, q);
 
   useEffect(() => {
     const timer = setInterval(() => {

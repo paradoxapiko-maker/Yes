@@ -69,6 +69,8 @@ export async function GET(
 
   if (code && !isExpiredOrInactive) {
     destination.searchParams.set("coupon", code);
+  } else if (code && isExpiredOrInactive) {
+    destination.searchParams.set("coupon_expired", code);
   }
 
   const response = NextResponse.redirect(destination, 302);

@@ -88,7 +88,6 @@ function CircleItem({ tile }: { tile: CategoryTile }) {
               sizes="(max-width: 640px) 64px, (max-width: 1024px) 84px, 108px"
               className="object-cover"
               draggable={false}
-              unoptimized
             />
           ) : (
             <span className="absolute inset-0 flex items-center justify-center">

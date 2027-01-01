@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/cron/email-campaigns?type=coupon_16h",
+      "path": "/api/cron/email-campaigns?type=coupon_16m",
       "schedule": "0 8 * * *"
     }
   ]

@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
     const featured = searchParams.get("featured") === "true";
     const sale = searchParams.get("sale") === "true";
     const sort = searchParams.get("sort");
+    const searchQuery = searchParams.get("q");
     const limitParam = searchParams.get("limit");
     const offsetParam = searchParams.get("offset");
     const compact = searchParams.get("compact") === "1";
@@ -31,15 +32,15 @@ export async function GET(request: NextRequest) {
       featured,
       sale,
       sort,
-      limit: validOffset === 0 ? validLimit : null,
+      searchQuery,
+      limit: null,
     });
 
     const totalCount = allProducts.length;
-    const sliced =
-      validOffset > 0
-        ? validLimit
-          ? allProducts.slice(validOffset, validOffset + validLimit)
-          : allProducts.slice(validOffset)
+    const sliced = validLimit
+      ? allProducts.slice(validOffset, validOffset + validLimit)
+      : validOffset > 0
+        ? allProducts.slice(validOffset)
         : allProducts;
 
     const payload = compact
@@ -48,7 +49,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(payload, {
       headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "Cache-Control":
+          "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
         "X-Total-Count": String(totalCount),
       },
     });

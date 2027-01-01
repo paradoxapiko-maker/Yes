@@ -84,9 +84,9 @@ export default function MegaMenu({ categories, isOpen, onClose }: MegaMenuProps)
                       src={cat.image}
                       alt={cat.name}
                       fill
+                      loading="lazy"
                       sizes="60px"
                       className="object-cover"
-                      unoptimized
                     />
                   ) : (
                     <span className="absolute inset-0 flex items-center justify-center text-xl select-none">

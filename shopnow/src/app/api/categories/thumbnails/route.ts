@@ -15,7 +15,7 @@ export async function GET() {
     if (cachedResponse && cachedResponse.expiresAt > Date.now()) {
       return NextResponse.json(cachedResponse.payload, {
         headers: {
-          "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+          "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
         },
       });
     }
@@ -47,7 +47,7 @@ export async function GET() {
 
     return NextResponse.json(payload, {
       headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+        "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
       },
     });
   } catch (error) {

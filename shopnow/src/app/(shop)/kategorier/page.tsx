@@ -4,7 +4,7 @@ import { toCompactProductCard } from "@/lib/productProjection";
 import { buildCategoryThumbnailsPayload } from "@/lib/mobileCategoryTree";
 import HierarchicalCategoriesView from "@/components/layout/HierarchicalCategoriesView";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 180;
 
 export const metadata = {
   title: "Kategorier - Shoppa efter kategori",
@@ -36,7 +36,7 @@ export default async function KategorierPage() {
     granularity: "broad",
     windowSize: 4,
   })
-    .slice(0, 320)
+    .slice(0, 120)
     .map((p) => toCompactProductCard(p));
 
   return (

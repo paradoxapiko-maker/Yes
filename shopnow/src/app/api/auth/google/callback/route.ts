@@ -1,4 +1,4 @@
-import { after, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
   runPostRegistrationEmailSequence,
@@ -104,24 +104,20 @@ export async function GET(request: NextRequest) {
 
     if (isNewUser) {
       try {
+        // GDPR: skicka alltid transaktionell registreringsbekräftelse direkt,
+        // men lägg aldrig på marknadsföringssamtycke utan aktivt val.
         await setUserMarketingConsent({
           userId,
           email: userEmail,
           name: userName || null,
-          optIn: true,
+          optIn: false,
           source: "register",
         });
-        after(async () => {
-          try {
-            await runPostRegistrationEmailSequence({
-              userId,
-              email: userEmail,
-              name: userName || null,
-              sendWelcome: true,
-            });
-          } catch (seqErr) {
-            console.error("Google OAuth post-register email sequence failed:", seqErr);
-          }
+        await runPostRegistrationEmailSequence({
+          userId,
+          email: userEmail,
+          name: userName || null,
+          sendWelcome: false,
         });
       } catch (prefErr) {
         console.error("Google OAuth email preference hook failed:", prefErr);
