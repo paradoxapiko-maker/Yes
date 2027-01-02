@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, TicketPercent, X } from "lucide-react";
+import CouponCountdown from "@/components/cart/CouponCountdown";
 import SheinCouponTicket from "@/components/marketing/SheinCouponTicket";
 import type { StorefrontCouponItem } from "@/app/api/coupons/storefront-offers/route";
 import { useCartStore } from "@/store/cartStore";
@@ -96,39 +97,41 @@ export default function SheinCouponPopupSystem() {
   useEffect(() => {
     if (isExcludedRoute) return;
     if (hasPendingConfirmationFlow()) return;
+    if (fetchedRef.current) return;
 
     let cancelled = false;
     let openTimer: number | null = null;
     let deferTimer: number | null = null;
 
     const init = async () => {
-      if (!fetchedRef.current) {
+      const loaded = await loadOffers();
+      if (cancelled || loaded.length === 0) return;
+
+      let alreadySeen = false;
+      let barDismissed = false;
+      try {
+        alreadySeen = window.sessionStorage.getItem(POPUP_SESSION_KEY) === "1";
+        barDismissed =
+          window.sessionStorage.getItem(BAR_DISMISSED_KEY) === "1";
+      } catch {
+        // Ignorera storage-fel
+      }
+
+      if (!alreadySeen) {
+        openTimer = window.setTimeout(() => {
+          if (cancelled || hasPendingConfirmationFlow()) return;
+          fetchedRef.current = true;
+          try {
+            window.sessionStorage.setItem(POPUP_SESSION_KEY, "1");
+          } catch {
+            // Ignorera storage-fel
+          }
+          setModalOpen(true);
+          if (!barDismissed) setBarVisible(true);
+        }, 1400);
+      } else {
         fetchedRef.current = true;
-        const loaded = await loadOffers();
-        if (cancelled || loaded.length === 0) return;
-
-        let alreadySeen = false;
-        let barDismissed = false;
-        try {
-          alreadySeen = window.sessionStorage.getItem(POPUP_SESSION_KEY) === "1";
-          barDismissed =
-            window.sessionStorage.getItem(BAR_DISMISSED_KEY) === "1";
-        } catch {
-          // Ignorera storage-fel
-        }
-
-        if (!alreadySeen) {
-          openTimer = window.setTimeout(() => {
-            if (cancelled || hasPendingConfirmationFlow()) return;
-            try {
-              window.sessionStorage.setItem(POPUP_SESSION_KEY, "1");
-            } catch {
-              // Ignorera storage-fel
-            }
-            setModalOpen(true);
-            if (!barDismissed) setBarVisible(true);
-          }, 1400);
-        } else if (!barDismissed) {
+        if (!barDismissed) {
           setBarVisible(true);
         }
       }
@@ -143,7 +146,7 @@ export default function SheinCouponPopupSystem() {
       if (deferTimer !== null) window.clearTimeout(deferTimer);
       if (openTimer !== null) window.clearTimeout(openTimer);
     };
-  }, [isExcludedRoute, loadOffers]);
+  }, [isExcludedRoute, pathname, loadOffers]);
 
   // Lyssna på custom event för att kunna öppna kupongmodalen från valfri knapp på sajten
   useEffect(() => {
@@ -460,6 +463,14 @@ export default function SheinCouponPopupSystem() {
                     ? "Hämta din kupong"
                     : "Speciella erbjudanden för dig"}
                 </h2>
+                {coupons[0]?.expiresAt && (
+                  <div className="mt-2 flex items-center justify-center">
+                    <CouponCountdown
+                      expiresAt={coupons[0].expiresAt}
+                      tone="light"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Skrollbar lista med SHEIN-kupongbiljetter */}

@@ -7,6 +7,7 @@ import {
 } from "@/lib/email";
 import { renderNowesteEmailLayout } from "@/lib/emailLayout";
 import {
+  blacklistBrevoContact,
   checkBrevoSenderVerification,
   checkBrevoSmsCredits,
   getBrevoConfigStatus,
@@ -1250,7 +1251,7 @@ export async function unsubscribeNewsletterByToken(
   if (!clean) return { success: false };
 
   const found = await db.execute({
-    sql: `SELECT id, contact_value FROM newsletter_subscribers WHERE unsubscribe_token = ? LIMIT 1`,
+    sql: `SELECT id, channel, contact_value FROM newsletter_subscribers WHERE unsubscribe_token = ? LIMIT 1`,
     args: [clean],
   });
 
@@ -1269,8 +1270,14 @@ export async function unsubscribeNewsletterByToken(
     args: [now, clean],
   });
 
+  const channel = String(found.rows[0].channel ?? "");
+  const contactValue = String(found.rows[0].contact_value ?? "");
+  if (channel === "email" && contactValue) {
+    await blacklistBrevoContact(contactValue).catch(() => {});
+  }
+
   return {
     success: true,
-    contactValue: String(found.rows[0].contact_value ?? ""),
+    contactValue,
   };
 }

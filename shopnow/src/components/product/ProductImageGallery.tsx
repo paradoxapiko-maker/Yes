@@ -224,9 +224,9 @@ export default function ProductImageGallery({
                   goToIndex(safeIndex === 0 ? imageArray.length - 1 : safeIndex - 1);
                 }}
                 aria-label="Föregående bild"
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 hover:bg-white text-[#222222] rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-transparent text-[#222222] hover:opacity-70 drop-shadow-[0_1px_3px_rgba(255,255,255,0.95)] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-6 h-6" strokeWidth={1.75} />
               </button>
 
               <button
@@ -236,9 +236,9 @@ export default function ProductImageGallery({
                   goToIndex(safeIndex === imageArray.length - 1 ? 0 : safeIndex + 1);
                 }}
                 aria-label="Nästa bild"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 hover:bg-white text-[#222222] rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-transparent text-[#222222] hover:opacity-70 drop-shadow-[0_1px_3px_rgba(255,255,255,0.95)] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-6 h-6" strokeWidth={1.75} />
               </button>
             </>
           )}

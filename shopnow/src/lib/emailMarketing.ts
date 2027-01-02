@@ -78,9 +78,9 @@ import {
 } from "@/lib/emailRecommendations";
 
 const LOGIN_EMAIL_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // Max 1 medlemsmejl per 7 dagar vid inloggning
-export const WELCOME_EMAIL_DELAY_MINUTES = 0;
-export const WELCOME_EMAIL_DELAY_SECONDS = 0;
-export const WELCOME_EMAIL_DELAY_MS = 0; // Skickas automatiskt direkt efter registreringsbekräftelsen
+export const WELCOME_EMAIL_DELAY_MINUTES = 1;
+export const WELCOME_EMAIL_DELAY_SECONDS = 60;
+export const WELCOME_EMAIL_DELAY_MS = 60 * 1000; // Schemaläggs automatiskt 1 minut efter registreringsbekräftelsen via Brevo scheduledAt
 const EMAIL_MARKETING_SCHEMA_VERSION = 4;
 
 function parseAllowedProductIdsJson(raw?: string | null): string[] | undefined {
@@ -470,8 +470,8 @@ export async function setUserMarketingConsent(params: {
     updated.rows[0] as unknown as Record<string, unknown>
   );
 
-  // Synka samtyckesstatus till Brevo Contacts i bakgrunden (får aldrig blockera)
-  void syncBrevoContact({
+  // Synka samtyckesstatus till Brevo Contacts (inväntas med kort timeout så Vercel inte avbryter anropet)
+  await syncBrevoContact({
     email: mapped.email,
     name: mapped.customer_name,
     segment: mapped.marketing_opt_in === 1 ? "new_customers" : "unsubscribed",
@@ -545,8 +545,8 @@ export async function unsubscribeByToken(
 
   const unsubEmail = String(found.rows[0].email ?? "");
   if (unsubEmail) {
-    // Synka omedelbar avregistrering till Brevo Contacts blacklist
-    void blacklistBrevoContact(unsubEmail).catch(() => {});
+    // Synka omedelbar avregistrering till Brevo Contacts blacklist (inväntas så Vercel inte avbryter)
+    await blacklistBrevoContact(unsubEmail).catch(() => {});
   }
 
   return { success: true, email: unsubEmail };
@@ -1304,6 +1304,7 @@ export async function runPostRegistrationEmailSequence(params: {
     return { confirmation, welcome: null };
   }
 
+  const confirmationDoneMs = params.nowMs ?? Date.now();
   const delayMs =
     typeof params.welcomeDelayMs === "number" &&
     Number.isFinite(params.welcomeDelayMs) &&
@@ -1317,7 +1318,7 @@ export async function runPostRegistrationEmailSequence(params: {
     name: params.name,
     preferredTierPercent: params.preferredTierPercent,
     delayMs,
-    nowMs: params.nowMs,
+    nowMs: confirmationDoneMs,
   });
 
   return { confirmation, welcome };
@@ -1580,7 +1581,7 @@ export async function sendOrderRecommendationsIfEligible(
 
     // Rensa eventuell övergiven varukorg eftersom kunden nu slutfört köpet
     if (params.userId?.trim()) {
-      void clearAbandonedCartSnapshot(params.userId.trim()).catch(() => {});
+      await clearAbandonedCartSnapshot(params.userId.trim()).catch(() => {});
     }
 
     // GDPR: skicka endast marknadsföringsrekommendationer om kunden har giltigt
@@ -1883,7 +1884,7 @@ const COUPON_CAMPAIGN_VARIANTS: Record<CouponTierPercent, CouponCampaignCopy[]> 
   ],
   30: [
     {
-      subject: "30 % RABATT – Tidsbegränsad superkupong i 24 timmar",
+      subject: "30 % RABATT – Tidsbegränsad superkupong i 2 timmar",
       headline: "SUPERKUPONG: 30 % RABATT",
       message: "Tidsbegränsad 30 % RABATT — aktivera din kupong med ett klick.",
       campaignLabel: "SUPERKUPONG · 30 % RABATT",
@@ -1959,7 +1960,7 @@ const COUPON_CAMPAIGN_VARIANTS: Record<CouponTierPercent, CouponCampaignCopy[]> 
       campaignLabel: "GULDKUPONG · 60 % RABATT",
     },
     {
-      subject: "VIP-erbjudande: 60 % RABATT i 24 timmar",
+      subject: "VIP-erbjudande: 60 % RABATT i 2 timmar",
       headline: "60 % VIP-ERBJUDANDE",
       message: "Din tidsbegränsade rabattkupong är klar att aktiveras nu.",
       campaignLabel: "VIP-ERBJUDANDE · 60 % RABATT",
@@ -2043,7 +2044,7 @@ const COUPON_CAMPAIGN_VARIANTS: Record<CouponTierPercent, CouponCampaignCopy[]> 
       campaignLabel: "SÄLLSYNT VIP · 95 % RABATT",
     },
     {
-      subject: "95 % RABATT – Exklusivt blixtsläpp i 24 timmar",
+      subject: "95 % RABATT – Exklusivt blixtsläpp i 2 timmar",
       headline: "95 % BLIXTSLÄPP",
       message: "Aktivera med ett klick och se dina rekommenderade produkter.",
       campaignLabel: "BLIXTSLÄPP · 95 % RABATT",
@@ -2132,11 +2133,16 @@ export function evaluateSixteenHourRecipientStage(
 
   if (!force) {
     const intervalMs = getConfiguredCouponIntervalMs();
+    // Tillåt upp till 2 minuters cron-jitter vid >= 1h intervall så att en
+    // Vercel Cron som triggas några sekunder tidigt aldrig hoppar över en hel cykel.
+    const cronJitterGraceMs =
+      intervalMs >= 60 * 60 * 1000 ? 2 * 60 * 1000 : 0;
+    const effectiveIntervalMs = intervalMs - cronJitterGraceMs;
     if (recipient.last_coupon_email_at) {
       const lastCouponMs = Date.parse(recipient.last_coupon_email_at);
       if (
         Number.isFinite(lastCouponMs) &&
-        nowMs - lastCouponMs < intervalMs
+        nowMs - lastCouponMs < effectiveIntervalMs
       ) {
         return "cooldown";
       }
@@ -2144,7 +2150,7 @@ export function evaluateSixteenHourRecipientStage(
       const welcomeMs = Date.parse(recipient.welcome_sent_at);
       if (
         Number.isFinite(welcomeMs) &&
-        nowMs - welcomeMs < intervalMs
+        nowMs - welcomeMs < effectiveIntervalMs
       ) {
         return "cooldown";
       }
@@ -2287,10 +2293,18 @@ export async function runSixteenHourCouponAutomation(options?: {
     }
 
     if (stage === "send_welcome") {
+      const confirmedMs = recipient.registration_confirmed_at
+        ? Date.parse(recipient.registration_confirmed_at)
+        : Number.NaN;
+      const targetWelcomeMs = Number.isFinite(confirmedMs)
+        ? confirmedMs + getWelcomeDelayMinutes() * 60 * 1000
+        : nowMs;
+      const remainingDelayMs = Math.max(0, targetWelcomeMs - nowMs);
       await sendWelcomeEmailIfConsented({
         userId: recipient.user_id,
         email: recipient.email,
         name: recipient.customer_name,
+        delayMs: remainingDelayMs > 5_000 ? remainingDelayMs : undefined,
         nowMs,
       });
       skippedCooldownCount++;
@@ -2694,7 +2708,7 @@ export async function runAbandonedCartAutomation(options?: {
           campaignId: "abandoned-cart",
           campaignLabel: "VARUKORGSKUPONG · 15 % RABATT",
           source: "automation_16h",
-          validHours: 24,
+          validHours: 2,
           maxUses: 1,
           codePrefix: "KORG",
           preventDuplicate: true,

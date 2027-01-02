@@ -11,6 +11,7 @@ import {
 } from "@/lib/emailMarketing";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function resolveSafeTargetPath(rawTarget: string | null): string {
   if (!rawTarget) return "/";

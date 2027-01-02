@@ -47,24 +47,24 @@ export default function FooterSocialIcons({
   align = "left",
   size = "md",
 }: FooterSocialIconsProps) {
-  const buttonSize = size === "sm" ? "w-9 h-9" : "w-10 h-10";
-  const iconSize = size === "sm" ? "w-[16px] h-[16px]" : "w-[17px] h-[17px]";
+  const iconSize =
+    size === "sm" ? "w-[22px] h-[22px]" : "w-[24px] h-[24px]";
 
   return (
     <ul
-      className={`flex flex-wrap items-center gap-2.5 ${
+      className={`flex flex-wrap items-center gap-x-[18px] gap-y-3 ${
         align === "center" ? "justify-center" : "justify-start"
       }`}
     >
       {FOOTER_SOCIAL_LINKS.map((item) => (
-        <li key={item.label}>
+        <li key={item.label} className="flex items-center">
           <a
             href={item.href}
             aria-label={item.label}
             title={item.label}
             target="_blank"
             rel="noopener noreferrer"
-            className={`shein-tap inline-flex ${buttonSize} items-center justify-center rounded-full border border-[#e2e2e2] bg-white text-[#1a1a1a] hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 transition-colors duration-200`}
+            className="shein-tap inline-flex items-center justify-center text-[#222222] hover:text-[#000000] hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222] focus-visible:ring-offset-2 transition-opacity duration-150"
           >
             <svg
               viewBox="0 0 24 24"

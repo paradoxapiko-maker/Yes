@@ -74,7 +74,6 @@ export default function MobileSheinCategoryFooter({
       className={`bg-white text-[#222222] ${
         withBottomNavPadding ? "pb-[76px] md:pb-8" : "pb-6"
       }`}
-      style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
     >
       {/* 8px sektionsavdelare mellan kategorilista och footer */}
       <div className="h-[8px] bg-[#f4f4f4]" aria-hidden="true" />

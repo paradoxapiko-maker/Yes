@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ChevronDown, Mail, MessageCircle, Smartphone } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useLocale } from "@/store/localeStore";
 import type { UIStrings } from "@/lib/i18n";
 
@@ -11,17 +11,17 @@ type Channel = "email" | "sms" | "whatsapp";
 type RowStatus = "idle" | "submitting" | "done" | "error" | "duplicate";
 
 const COUNTRY_CODES: Array<{ code: string; dialCode: string; label: string }> = [
-  { code: "SE", dialCode: "+46", label: "SE +46" },
-  { code: "NO", dialCode: "+47", label: "NO +47" },
-  { code: "DK", dialCode: "+45", label: "DK +45" },
-  { code: "FI", dialCode: "+358", label: "FI +358" },
-  { code: "DE", dialCode: "+49", label: "DE +49" },
-  { code: "GB", dialCode: "+44", label: "GB +44" },
-  { code: "US", dialCode: "+1", label: "US +1" },
-  { code: "FR", dialCode: "+33", label: "FR +33" },
-  { code: "ES", dialCode: "+34", label: "ES +34" },
-  { code: "NL", dialCode: "+31", label: "NL +31" },
-  { code: "PL", dialCode: "+48", label: "PL +48" },
+  { code: "SE", dialCode: "+46", label: "SE + 46" },
+  { code: "NO", dialCode: "+47", label: "NO + 47" },
+  { code: "DK", dialCode: "+45", label: "DK + 45" },
+  { code: "FI", dialCode: "+358", label: "FI + 358" },
+  { code: "DE", dialCode: "+49", label: "DE + 49" },
+  { code: "GB", dialCode: "+44", label: "GB + 44" },
+  { code: "US", dialCode: "+1", label: "US + 1" },
+  { code: "FR", dialCode: "+33", label: "FR + 33" },
+  { code: "ES", dialCode: "+34", label: "ES + 34" },
+  { code: "NL", dialCode: "+31", label: "NL + 31" },
+  { code: "PL", dialCode: "+48", label: "PL + 48" },
 ];
 
 const ROWS: Array<{
@@ -152,50 +152,39 @@ function SubscribeRow({
 
   const isSubmitting = status === "submitting";
   const isErrorState = status === "error" || status === "duplicate";
-  const ChannelIcon =
-    channel === "email"
-      ? Mail
-      : channel === "sms"
-        ? Smartphone
-        : MessageCircle;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-3 lg:mt-[20px] first:mt-0">
-      <div className="flex h-[36px] w-full max-w-[600px]">
-        {withCountry && (
-          <div className="relative flex items-center w-[74px] sm:w-[80px] shrink-0 border border-r-0 border-[#e5e5e5] bg-white text-[12px] text-[#666666] rounded-none transition-colors focus-within:border-[#222222]">
-            <select
-              aria-label="Landskod"
-              value={countryDialCode}
-              disabled={isSubmitting}
-              onChange={(e) => {
-                setCountryDialCode(e.target.value);
-                if (status !== "idle") {
-                  setStatus("idle");
-                  setFeedback("");
-                }
-              }}
-              className="w-full h-full appearance-none bg-transparent pl-2 pr-5 text-[12px] font-normal text-[#666666] outline-none cursor-pointer disabled:opacity-60"
-            >
-              {COUNTRY_CODES.map((c) => (
-                <option key={c.code} value={c.dialCode}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#555555]"
-              strokeWidth={1.9}
-              aria-hidden="true"
-            />
-          </div>
-        )}
-        <div className="relative flex min-w-0 flex-1 items-center border border-[#cccccc] bg-white rounded-none transition-colors focus-within:border-[#222222]">
-          <ChannelIcon
-            className="pointer-events-none ml-2.5 sm:ml-3 w-[15px] h-[15px] shrink-0 text-[#888888]"
-            strokeWidth={1.7}
-            aria-hidden="true"
-          />
+    <form onSubmit={onSubmit} noValidate className="mt-3 lg:mt-[16px] first:mt-0">
+      <div className="flex h-[38px] lg:h-[40px] w-full max-w-[600px]">
+        <div className="flex min-w-0 flex-1 items-center border border-r-0 border-[#cccccc] bg-white rounded-none transition-colors focus-within:border-[#222222]">
+          {withCountry && (
+            <div className="relative flex items-center w-[82px] sm:w-[90px] h-full shrink-0 border-r border-[#e5e5e5] bg-white text-[12px] text-[#222222] rounded-none">
+              <select
+                aria-label="Landskod"
+                value={countryDialCode}
+                disabled={isSubmitting}
+                onChange={(e) => {
+                  setCountryDialCode(e.target.value);
+                  if (status !== "idle") {
+                    setStatus("idle");
+                    setFeedback("");
+                  }
+                }}
+                className="w-full h-full appearance-none bg-transparent pl-2.5 pr-6 text-[12px] font-normal text-[#222222] outline-none cursor-pointer disabled:opacity-60"
+              >
+                {COUNTRY_CODES.map((c) => (
+                  <option key={c.code} value={c.dialCode}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-[#222222]"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+            </div>
+          )}
           <input
             type={type}
             inputMode={type === "tel" ? "tel" : "email"}
@@ -212,13 +201,13 @@ function SubscribeRow({
             placeholder={placeholder}
             aria-label={placeholder}
             aria-invalid={isErrorState}
-            className="min-w-0 flex-1 h-full bg-transparent px-2 sm:px-2.5 text-[12px] text-[#000000] placeholder:text-[#bbbbbb] outline-none rounded-none disabled:bg-[#f7f7f7]"
+            className="min-w-0 flex-1 h-full bg-transparent px-3 text-[12px] text-[#000000] placeholder:text-[#999999] outline-none rounded-none disabled:bg-[#f7f7f7]"
           />
         </div>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="shein-tap w-[104px] sm:w-[144px] shrink-0 h-full bg-[#000000] hover:bg-[#333333] disabled:opacity-60 disabled:cursor-not-allowed border border-[#000000] text-white text-[12px] sm:text-[14px] font-bold leading-[1.15] normal-case tracking-normal rounded-none transition-colors cursor-pointer"
+          className="shein-tap w-[112px] sm:w-[144px] shrink-0 h-full bg-[#000000] hover:bg-[#222222] disabled:opacity-60 disabled:cursor-not-allowed border border-[#000000] text-white text-[13px] sm:text-[14px] font-bold leading-[1.15] normal-case tracking-normal rounded-none transition-colors cursor-pointer"
         >
           {isSubmitting ? t.newsletterSubmitting : t.subscribe}
         </button>
@@ -245,7 +234,7 @@ export default function FooterNewsletter() {
   const { t } = useLocale();
   return (
     <div>
-      <h3 className="pb-2.5 lg:py-[10px] text-[12px] font-bold uppercase leading-[1.15] text-[#222222]">
+      <h3 className="mb-[12px] text-[12px] font-bold uppercase leading-[1.15] text-[#222222]">
         {t.newsletterHeading}
       </h3>
       <div>
@@ -253,7 +242,7 @@ export default function FooterNewsletter() {
           <SubscribeRow key={row.channel} {...row} />
         ))}
       </div>
-      <p className="mt-4 lg:mt-[30px] max-w-[600px] text-[12px] leading-[1.35] text-[#666666]">
+      <p className="mt-[14px] lg:mt-[16px] max-w-[600px] text-[12px] leading-[1.45] text-[#666666]">
         {t.newsletterDisclaimerPrefix}{" "}
         <Link
           href="/privacy"

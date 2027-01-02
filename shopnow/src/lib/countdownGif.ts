@@ -12,24 +12,24 @@
 const WIDTH = 540;
 const HEIGHT = 78;
 
-// 16-color palette (index 0..15) for clean crisp typography + anti-aliasing
+// 16-color palette (index 0..15) tuned for Temu-inspired orange/charcoal flash header
 const PALETTE: ReadonlyArray<[number, number, number]> = [
-  [255, 255, 255], // 0: pure white background
-  [247, 247, 247], // 1: subtle stone surface (#f7f7f7)
-  [230, 230, 230], // 2: crisp hairline border (#e6e6e6)
-  [200, 200, 200], // 3: mid-light gray (AA / divider)
+  [255, 255, 255], // 0: pure white
+  [251, 119, 1],   // 1: Temu signature orange (#FB7701)
+  [224, 96, 0],    // 2: Temu deep orange border/divider (#E06000)
+  [255, 232, 210], // 3: warm soft peach caption (#FFE8D2)
   [153, 153, 153], // 4: muted gray (#999999)
   [118, 118, 118], // 5: secondary text (#767676)
-  [68, 68, 68],    // 6: dark gray AA (#444444)
+  [48, 48, 48],    // 6: tile mid-seam (#303030)
   [34, 34, 34],    // 7: primary dark ink (#222222)
-  [17, 17, 17],    // 8: jet black tile (#111111)
-  [250, 99, 56],   // 9: Noweste coral accent (#fa6338)
-  [255, 244, 240], // 10: soft coral tint (#fff4f0)
-  [244, 198, 184], // 11: coral hairline border
-  [217, 33, 33],   // 12: urgent red (< 1h remaining)
-  [253, 242, 242], // 13: soft urgent tint
-  [235, 196, 196], // 14: soft urgent border
-  [90, 90, 90],    // 15: subtle dark label
+  [20, 20, 20],    // 8: crisp dark timer tile (#141414)
+  [250, 99, 56],   // 9: accent coral (#FA6338)
+  [255, 244, 235], // 10: soft orange tint (#FFF4EB)
+  [244, 198, 184], // 11: warm hairline border
+  [208, 30, 30],   // 12: urgent crimson (< 30m remaining)
+  [175, 20, 20],   // 13: urgent deep crimson border
+  [255, 224, 224], // 14: urgent soft caption
+  [245, 245, 245], // 15: soft neutral surface
 ];
 
 // Clean 5x7 uppercase bitmap glyphs (for crisp uppercase labels at scale 1 or 2)
@@ -415,49 +415,56 @@ function renderActiveFrame(
   remainingSeconds: number,
   label: string
 ): Uint8Array {
-  const isUrgent = remainingSeconds < 3600;
-  const bg = isUrgent ? 13 : 1; // Soft urgent tint or clean #f7f7f7
-  const border = isUrgent ? 14 : 2;
-  const accent = isUrgent ? 12 : 9; // Red <1h, Noweste coral otherwise
-  const tileBg = 8; // Jet black #111111
-  const tileText = 0; // Crisp white
+  const isUrgent = remainingSeconds <= 1800; // < 30 min i 2-timmarskampanj
+  const bg = isUrgent ? 12 : 1; // Urgent crimson or signature Temu orange (#FB7701)
+  const border = isUrgent ? 13 : 2;
+  const subColor = isUrgent ? 14 : 3;
+  const tileBg = 8; // Crisp dark tile (#141414)
+  const tileText = 0; // Pure white digits
 
   const buf = createCanvas(bg);
-  strokeRect(buf, 0, 0, WIDTH, HEIGHT, border);
-  // Crisp 3px left accent bar (classic SHEIN flash-deal strip)
-  fillRect(buf, 0, 0, 3, HEIGHT, accent);
+  fillRect(buf, 0, HEIGHT - 2, WIDTH, 2, border);
 
-  // Left side: functional clock icon + campaign countdown label
-  drawSmallClockIcon(buf, 24, 30, accent);
-  const cleanLabel = (label || "ERBJUDANDET GÄLLER I").slice(0, 22);
-  drawText5x7(buf, cleanLabel, 38, 27, 7, 1, 1);
+  // Left side: crisp white clock icon + bold campaign label
+  drawSmallClockIcon(buf, 26, 30, 0);
+  const cleanLabel = (label || "BLIXTKAMPANJ").slice(0, 22);
+  drawText5x7(buf, cleanLabel, 42, 24, 0, 1, 1);
 
-  const subLabel = isUrgent ? "SLUTAR SNART" : "BEGRÄNSAD KAMPANJTID";
-  drawText5x7(buf, subLabel, 38, 43, 5, 1, 1);
+  const subLabel = isUrgent ? "SLUTAR SNART - PASSA PA" : "GALLER ENDAST 2 TIMMAR";
+  drawText5x7(buf, subLabel, 42, 42, subColor, 1, 1);
 
-  // Right side: 4 crisp dark digit tiles [DD] : [HH] : [MM] : [SS]
+  // Right side: Temu-style [HH] : [MM] : [SS] when < 24h (e.g. 2h campaigns), or [DD] : [HH] : [MM] : [SS]
   const parts = splitRemainingSeconds(remainingSeconds);
-  const units: Array<{ value: string; caption: string }> = [
-    { value: pad2(parts.days), caption: "DAG" },
-    { value: pad2(parts.hours), caption: "TIM" },
-    { value: pad2(parts.minutes), caption: "MIN" },
-    { value: pad2(parts.seconds), caption: "SEK" },
-  ];
+  const units: Array<{ value: string; caption: string }> =
+    parts.days > 0
+      ? [
+          { value: pad2(parts.days), caption: "DAG" },
+          { value: pad2(parts.hours), caption: "TIM" },
+          { value: pad2(parts.minutes), caption: "MIN" },
+          { value: pad2(parts.seconds), caption: "SEK" },
+        ]
+      : [
+          { value: pad2(parts.hours), caption: "TIM" },
+          { value: pad2(parts.minutes), caption: "MIN" },
+          { value: pad2(parts.seconds), caption: "SEK" },
+        ];
 
-  const tileW = 46;
+  const tileW = parts.days > 0 ? 46 : 52;
   const tileH = 34;
   const gap = 16;
-  const totalTilesWidth = 4 * tileW + 3 * gap; // 232px
+  const totalTilesWidth =
+    units.length * tileW + (units.length - 1) * gap;
   const startX = WIDTH - totalTilesWidth - 20;
   const tileY = 14;
 
   units.forEach((unit, idx) => {
     const tx = startX + idx * (tileW + gap);
-    // Crisp dark rectangular tile (flat, SHEIN style)
-    fillRect(buf, tx, tileY, tileW, tileH, tileBg);
+    // Crisp dark tile with subtle rounded corner cutouts (1px)
+    fillRect(buf, tx + 1, tileY, tileW - 2, tileH, tileBg);
+    fillRect(buf, tx, tileY + 1, tileW, tileH - 2, tileBg);
 
-    // Subtle 1px horizontal split line across tile center for mechanical timer feel
-    fillRect(buf, tx + 1, tileY + Math.floor(tileH / 2), tileW - 2, 1, 7);
+    // Subtle 1px horizontal seam across tile center
+    fillRect(buf, tx + 2, tileY + Math.floor(tileH / 2), tileW - 4, 1, 6);
 
     // Two 11x16 digits centered inside tile
     const digitsWidth = 11 * 2 + 4; // 26px
@@ -466,23 +473,23 @@ function renderActiveFrame(
     drawBigDigit(buf, unit.value[0], dx, dy, tileText);
     drawBigDigit(buf, unit.value[1], dx + 15, dy, tileText);
 
-    // Unit caption centered beneath tile
+    // Crisp light caption centered beneath tile
     const capW = measureText5x7(unit.caption, 1, 1);
     drawText5x7(
       buf,
       unit.caption,
       tx + Math.floor((tileW - capW) / 2),
       tileY + tileH + 7,
-      5,
+      0,
       1,
       1
     );
 
-    // Crisp colon separator between tiles
+    // Crisp white colon separator between tiles
     if (idx < units.length - 1) {
       const cx = tx + tileW + Math.floor(gap / 2) - 1;
-      fillRect(buf, cx, tileY + 10, 3, 3, accent);
-      fillRect(buf, cx, tileY + 21, 3, 3, accent);
+      fillRect(buf, cx, tileY + 10, 3, 3, 0);
+      fillRect(buf, cx, tileY + 21, 3, 3, 0);
     }
   });
 
@@ -490,18 +497,17 @@ function renderActiveFrame(
 }
 
 function renderExpiredFrame(): Uint8Array {
-  const buf = createCanvas(1); // Neutral #f7f7f7
-  strokeRect(buf, 0, 0, WIDTH, HEIGHT, 2);
-  fillRect(buf, 0, 0, 3, HEIGHT, 5); // Muted neutral left rule
+  const buf = createCanvas(7); // Clean dark charcoal #222222
+  fillRect(buf, 0, HEIGHT - 2, WIDTH, 2, 8);
 
   const headline = "KAMPANJEN ÄR AVSLUTAD";
   const subline = "ERBJUDANDET HAR LÖPT UT - SE AKTUELLA ERBJUDANDEN HOS NOWESTE";
 
   const hw = measureText5x7(headline, 2, 2);
-  drawText5x7(buf, headline, Math.floor((WIDTH - hw) / 2), 20, 7, 2, 2);
+  drawText5x7(buf, headline, Math.floor((WIDTH - hw) / 2), 20, 0, 2, 2);
 
   const sw = measureText5x7(subline, 1, 1);
-  drawText5x7(buf, subline, Math.floor((WIDTH - sw) / 2), 48, 5, 1, 1);
+  drawText5x7(buf, subline, Math.floor((WIDTH - sw) / 2), 48, 4, 1, 1);
 
   return buf;
 }

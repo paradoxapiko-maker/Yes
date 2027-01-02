@@ -86,9 +86,12 @@ export const COUPON_TIERS: Record<CouponTierPercent, CouponTierSpec> = {
   100: createTierSpec(100, 13),
 };
 
-export const COUPON_WELCOME_DELAY_MINUTES = 0;
-export const COUPON_WELCOME_DELAY_HOURS = 0;
-export const COUPON_WELCOME_DELAY_MS = 0;
+export const COUPON_WELCOME_DELAY_MINUTES = 1;
+export const COUPON_WELCOME_DELAY_HOURS = 1 / 60;
+export const COUPON_WELCOME_DELAY_MS = 60 * 1000;
+
+export const CAMPAIGN_VALIDITY_HOURS = 2;
+export const CAMPAIGN_VALIDITY_MS = CAMPAIGN_VALIDITY_HOURS * 60 * 60 * 1000;
 
 export const COUPON_AUTOMATION_INTERVAL_HOURS = 12;
 export const COUPON_AUTOMATION_INTERVAL_MINUTES =
@@ -647,9 +650,7 @@ export async function createDiscountCoupon(params: {
   const validHours =
     typeof params.validHours === "number" && params.validHours > 0
       ? params.validHours
-      : params.source === "welcome"
-        ? 168 // 7 dagar för välkomstkupong
-        : 24; // 24 timmar för kampanjkupong
+      : CAMPAIGN_VALIDITY_HOURS; // 2 timmar för tidsbegränsade kampanjer
 
   const createdAt = new Date(nowMs).toISOString();
   const expiresAt = new Date(nowMs + validHours * 60 * 60 * 1000).toISOString();
@@ -1201,7 +1202,7 @@ export async function getCustomerDispatchedCouponHistory(params: {
         sql: `
           SELECT code, discount_percent, campaign_id, external_source, external_id, source
           FROM discount_coupons
-          WHERE source IN ('welcome', 'automation_16h')
+          WHERE source IN ('welcome', 'automation_12h', 'automation_16h')
             AND (campaign_id IS NULL OR campaign_id != 'abandoned-cart')
             AND ${ownerClause}
         `,
@@ -1414,13 +1415,26 @@ export async function validateCouponCode(params: {
   }
 
   const record = mapCouponRow(res.rows[0] as unknown as Record<string, unknown>);
-  return evaluateCouponRecord(record, {
+  const result = evaluateCouponRecord(record, {
     subtotalSek: params.subtotalSek,
     email: params.email,
     cartItems: params.cartItems,
     nowMs: params.nowMs,
     allowEmptyCartPreview: params.allowEmptyCartPreview,
   });
+
+  // Markera utgången kampanj som inaktiv i databasen automatiskt när giltighetstiden passerat
+  if (!result.valid && result.errorCode === "EXPIRED" && record.is_active === 1) {
+    const nowIso = new Date(params.nowMs ?? Date.now()).toISOString();
+    await db
+      .execute({
+        sql: `UPDATE discount_coupons SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1`,
+        args: [nowIso, record.id],
+      })
+      .catch(() => {});
+  }
+
+  return result;
 }
 
 function parseAllowedProductIds(raw?: string | null): string[] {

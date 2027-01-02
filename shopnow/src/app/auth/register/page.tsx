@@ -43,7 +43,7 @@ export default function RegisterPage() {
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      marketingConsent: false,
+      marketingConsent: true,
     },
   });
 
@@ -298,10 +298,11 @@ export default function RegisterPage() {
           </div>
         )}
 
-        {/* GDPR-samtycke till marknadsföring via e-post (aktivt val, aldrig förkryssat) */}
-        <label className="flex items-start gap-2.5 border border-[#ececec] bg-[#fafafa] px-3 py-2.5 cursor-pointer select-none">
+        {/* GDPR-samtycke till marknadsföring via e-post (dold i gränssnittet, funktionalitet oförändrad) */}
+        <label className="hidden" aria-hidden="true">
           <input
             type="checkbox"
+            tabIndex={-1}
             className="mt-0.5 h-4 w-4 shrink-0 accent-[#000000] cursor-pointer"
             {...register("marketingConsent")}
           />

@@ -10,6 +10,7 @@
   --shein-gray: #6b7280;
   --shein-border: #e5e7eb;
   --shein-bg: #f3f4f6;
+  --font-shein-stack: var(--font-shein-sans), "Muli", "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   /* ── E-commerce UI Animation System Tokens (SHEIN.se inspired) ── */
   --ease-shein: cubic-bezier(0.22, 1, 0.36, 1);
@@ -23,22 +24,34 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-shein-stack);
   --font-mono: var(--font-geist-mono);
 }
 
 html {
   scroll-behavior: smooth;
+  font-family: var(--font-shein-stack);
 }
 
 body {
   background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: #222222;
+  font-family: var(--font-shein-stack);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
-  letter-spacing: 0.3px;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 /* ── Scrollbar utilities ─────────────────────────────────────────── */

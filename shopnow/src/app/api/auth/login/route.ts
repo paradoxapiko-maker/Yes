@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { sendLoginMemberEmailIfConsented } from "@/lib/emailMarketing";
@@ -47,11 +47,17 @@ export async function POST(request: NextRequest) {
     response.cookies.set("shopnow_user_id", user.id, cookieOptions);
     response.cookies.set("shopnow_customer_email", user.email.toLowerCase(), cookieOptions);
 
-    // Skickar relevant medlemsmeddelande i bakgrunden endast om kunden godkänt marknadsföring (max 1 gång / 7 dagar)
-    void sendLoginMemberEmailIfConsented({
-      userId: user.id,
-      email: user.email,
-      name: user.name,
+    // Skickar relevant medlemsmeddelande efter svaret via Next.js after() så Vercel inte avbryter utskicket
+    after(async () => {
+      try {
+        await sendLoginMemberEmailIfConsented({
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+        });
+      } catch (emailErr) {
+        console.error("Post-login member email failed:", emailErr);
+      }
     });
 
     return response;

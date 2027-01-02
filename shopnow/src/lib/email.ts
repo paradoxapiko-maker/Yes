@@ -19,10 +19,17 @@ import {
 export const DEFAULT_EMAIL_FROM = "Noweste <noreply@noweste.com>";
 export const DEFAULT_SENDER_EMAIL = "noreply@noweste.com";
 
+function getResendApiKey(): string | null {
+  const key = process.env.RESEND_API_KEY?.trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
+  if (!key || /^(your_|re_xxx|placeholder|changeme)/i.test(key)) return null;
+  return key;
+}
+
 // Initiera Resend med API-nyckel från miljövariabler
-const resend = process.env.RESEND_API_KEY
-  ? new Resend(process.env.RESEND_API_KEY)
-  : null;
+const resendKey = getResendApiKey();
+const resend = resendKey ? new Resend(resendKey) : null;
 
 /**
  * Returnerar avsändaradressen för samtliga e-postutskick från miljövariabler
@@ -70,7 +77,7 @@ export function getAppUrl(): string {
 export function isEmailProviderConfigured(): boolean {
   return (
     getBrevoConfigStatus().activeTransport !== "none" ||
-    Boolean(resend && process.env.RESEND_API_KEY)
+    Boolean(resend && getResendApiKey())
   );
 }
 

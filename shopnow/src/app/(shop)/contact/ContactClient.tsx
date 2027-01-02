@@ -246,26 +246,39 @@ export default function ContactClient() {
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         {/* Page Heading */}
         <header className="bg-white border border-[#e8e8e8] px-6 py-7 sm:px-8">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 shrink-0 rounded-full bg-[#f5f5f5] border border-[#e8e8e8] flex items-center justify-center text-[#111111]">
-              <Headphones
-                className="h-[22px] w-[22px]"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="shrink-0 pt-1 text-[#111111]">
+                <Headphones
+                  className="h-6 w-6"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#666666] mb-1.5">
+                  Noweste Kundservice
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
+                  Kontakta oss &amp; Kundsupport
+                </h1>
+                <p className="mt-2 text-sm text-[#555555] max-w-[680px] leading-relaxed">
+                  Hitta snabba svar via vår självbetjäning, chatta dygnet runt
+                  med vår AI-assistent eller skicka ett meddelande direkt till
+                  vår kundservice.
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#666666] mb-1.5">
-                Noweste Kundservice
-              </p>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
-                Kontakta oss &amp; Kundsupport
-              </h1>
-              <p className="mt-2 text-sm text-[#555555] max-w-[680px] leading-relaxed">
-                Hitta snabba svar via vår självbetjäning och vanliga frågor, eller
-                skicka ett meddelande direkt till vår kundservice.
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(new Event("noweste:open-ai-support"))
+              }
+              className="shrink-0 inline-flex items-center justify-center gap-2 rounded-none bg-[#241D26] hover:bg-[#332936] text-white px-5 py-3 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              <MessageSquare className="h-4 w-4" strokeWidth={1.8} />
+              <span>Öppna AI-assistenten</span>
+            </button>
           </div>
         </header>
 
@@ -283,10 +296,10 @@ export default function ContactClient() {
                   href={item.href}
                   className="shein-tap group border border-[#e8e8e8] bg-white p-4 sm:p-5 text-center hover:border-[#111111] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] transition-colors flex flex-col items-center"
                 >
-                  <div className="w-11 h-11 rounded-full bg-[#f5f5f5] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition-colors duration-200">
+                  <div className="text-[#111111] flex items-center justify-center mb-3 group-hover:opacity-70 transition-opacity duration-200">
                     <Icon
-                      className="h-[19px] w-[19px]"
-                      strokeWidth={1.75}
+                      className="h-6 w-6"
+                      strokeWidth={1.65}
                       aria-hidden="true"
                     />
                   </div>

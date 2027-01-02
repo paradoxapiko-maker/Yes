@@ -214,8 +214,14 @@ describe("Coupon category/product restrictions & duplicate guard", () => {
     );
     assert.doesNotMatch(layoutSource, /PromotionalInteractiveSuite/);
     assert.match(layoutSource, /CouponUrlSync/);
-    assert.match(layoutSource, /PostConfirmationOffersExperience/);
-    assert.match(layoutSource, /SheinCouponPopupSystem/);
+    assert.match(layoutSource, /LazyMarketingWidgets/);
+
+    const lazyWidgetsSource = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/layout/LazyMarketingWidgets.tsx"),
+      "utf8"
+    );
+    assert.match(lazyWidgetsSource, /PostConfirmationOffersExperience/);
+    assert.match(lazyWidgetsSource, /SheinCouponPopupSystem/);
 
     const postConfirmSource = fs.readFileSync(
       path.resolve(SRC_ROOT, "components/marketing/PostConfirmationOffersExperience.tsx"),
@@ -233,15 +239,24 @@ describe("Coupon category/product restrictions & duplicate guard", () => {
     assert.match(cartSource, /CouponCodeBox/);
   });
 
-  it("includes Boozt-style monochrome bottom-right AI customer service design", () => {
+  it("includes Boozt-style circular bottom-right AI customer service design", () => {
     const launcherSource = fs.readFileSync(
       path.resolve(SRC_ROOT, "components/support/SheinAiSupportLauncher.tsx"),
       "utf8"
     );
-    assert.match(launcherSource, /bg-\[#111111\]/);
-    assert.match(launcherSource, /MessageCircle/);
-    assert.match(launcherSource, /bg-\[#10b981\]/);
+    assert.match(launcherSource, /bg-\[#241D26\]/);
+    assert.match(launcherSource, /MessageSquare/);
+    assert.match(launcherSource, /Sparkles/);
     assert.match(launcherSource, /Kundtjänst/);
+
+    const widgetSource = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/support/SheinAiSupportWidget.tsx"),
+      "utf8"
+    );
+    assert.match(widgetSource, /bg-\[#241D26\]/);
+    assert.match(widgetSource, /bg-\[#3D3A3E\]/);
+    assert.match(widgetSource, /bg-\[#F5F5F5\]/);
+    assert.match(widgetSource, /Radera data/);
   });
 
   it("uses only established lucide-react icons (no custom/AI-generated SVGs) on the customer service page and support widget", () => {
@@ -476,18 +491,18 @@ describe("Abandoned cart email template & GDPR consent rules", () => {
     assert.match(rendered.html, /Avregistrera dig här/);
   });
 
-  it("enforces GDPR explicit opt-in in registration UI, register API, and Google OAuth callback", () => {
+  it("configures automatic post-registration offer sequence in registration UI, register API, and keeps Google OAuth opt-in explicit", () => {
     const registerUi = fs.readFileSync(
       path.resolve(SRC_ROOT, "app/auth/register/page.tsx"),
       "utf8"
     );
-    assert.match(registerUi, /marketingConsent:\s*false/);
+    assert.match(registerUi, /marketingConsent:\s*true/);
 
     const registerApi = fs.readFileSync(
       path.resolve(SRC_ROOT, "app/api/auth/register/route.ts"),
       "utf8"
     );
-    assert.match(registerApi, /marketingConsent === true/);
+    assert.match(registerApi, /marketingConsent !== false/);
 
     const googleCallback = fs.readFileSync(
       path.resolve(SRC_ROOT, "app/api/auth/google/callback/route.ts"),
@@ -511,7 +526,7 @@ describe("Environment-driven marketing configuration & Brevo contact sync", () =
       delete process.env.EMAIL_MAX_MARKETING_PER_DAY;
       delete process.env.EMAIL_AUTOMATION_ENABLED;
 
-      assert.equal(marketingConfig.getWelcomeDelayMinutes(), 0);
+      assert.equal(marketingConfig.getWelcomeDelayMinutes(), 1);
       assert.equal(marketingConfig.getCampaignIntervalMinutes(), 720);
       assert.equal(marketingConfig.getCampaignIntervalHours(), 12);
       assert.equal(marketingConfig.getMaxMarketingPerCustomerPerDay(), 3);

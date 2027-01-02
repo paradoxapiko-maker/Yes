@@ -275,12 +275,12 @@ const SheinProductCard = memo(function SheinProductCard({
           />
         )}
 
-        {/* Desktop-only SHEIN hover Wishlist Heart (top-right) */}
+        {/* Desktop-only SHEIN hover Wishlist Heart (top-right, bare icon without circle) */}
         <button
           type="button"
           onClick={handleToggleWishlist}
           aria-label={wishlisted ? t.removeFromWishlist : t.saveToWishlist}
-          className={`hidden lg:flex absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 items-center justify-center transition-opacity cursor-pointer ${
+          className={`hidden lg:flex absolute top-2 right-2 z-10 w-8 h-8 items-center justify-center bg-transparent transition-opacity cursor-pointer drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] ${
             wishlisted
               ? "opacity-100 text-[#e21882]"
               : "opacity-0 group-hover:opacity-100 text-[#222222] hover:text-[#e21882]"
@@ -926,10 +926,7 @@ export default function CategoryPageClient({
   );
 
   return (
-    <div
-      className="bg-white min-h-screen text-[#222]"
-      style={{ fontFamily: "Muli, Arial, Helvetica, sans-serif" }}
-    >
+    <div className="bg-white min-h-screen text-[#222222]">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-[50px] pt-2 lg:pt-[30px] pb-14">
         {/* Brödsmula (SHEIN: 14px, 30px toppavstånd, #767676 länkar, #222 aktiv) */}
         <nav

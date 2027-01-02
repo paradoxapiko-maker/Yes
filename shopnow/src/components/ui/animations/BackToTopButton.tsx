@@ -37,13 +37,13 @@ export default function BackToTopButton() {
       onClick={scrollToTop}
       aria-label="Tillbaka till toppen"
       title="Tillbaka till toppen"
-      className={`fixed right-3 sm:right-6 bottom-[66px] md:bottom-8 z-40 w-10 h-10 rounded-full bg-white/95 border border-[#e5e5e5] text-[#222222] shadow-[0_4px_14px_rgba(0,0,0,0.12)] flex items-center justify-center shein-tap hover:bg-[#222222] hover:text-white hover:border-[#222222] transition-all duration-300 cursor-pointer ${
+      className={`fixed right-3 sm:right-6 bottom-[66px] md:bottom-8 z-40 w-9 h-9 bg-transparent text-[#222222] hover:opacity-70 flex items-center justify-center shein-tap transition-all duration-300 cursor-pointer ${
         visible
           ? "opacity-100 translate-y-0 pointer-events-auto"
           : "opacity-0 translate-y-4 pointer-events-none"
       }`}
     >
-      <ArrowUp className="w-4 h-4" strokeWidth={2.2} />
+      <ArrowUp className="w-5 h-5" strokeWidth={1.8} />
     </button>
   );
 }

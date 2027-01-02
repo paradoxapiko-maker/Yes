@@ -90,7 +90,8 @@ export function getFormattedSenderAddress(): string {
 /**
  * Fördröjning i minuter mellan registreringsbekräftelse och utskick av den
  * aktuella rabattkupongen.
- * Standard: 0 minuter (skickas automatiskt direkt efter bekräftad registrering).
+ * Standard: 1 minut (schemaläggs automatiskt via Brevo `scheduledAt` så det
+ * fungerar tillförlitligt även på Vercel Serverless).
  * Konfigurerbar via EMAIL_WELCOME_DELAY_MINUTES (0–1440).
  *
  * Inputs: none.
@@ -98,7 +99,7 @@ export function getFormattedSenderAddress(): string {
  * Failure modes: never throws.
  */
 export function getWelcomeDelayMinutes(): number {
-  return parsePositiveIntEnv("EMAIL_WELCOME_DELAY_MINUTES", 0, {
+  return parsePositiveIntEnv("EMAIL_WELCOME_DELAY_MINUTES", 1, {
     min: 0,
     max: 1440,
   });

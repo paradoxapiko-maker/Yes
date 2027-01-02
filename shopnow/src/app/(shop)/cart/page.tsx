@@ -731,7 +731,7 @@ export default function CartPage() {
                             <button
                               type="button"
                               onClick={() => removeItem(item.id)}
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#666666] transition hover:bg-[#f5f5f5] hover:text-[#222222] cursor-pointer"
+                              className="flex h-8 w-8 items-center justify-center bg-transparent text-[#666666] transition-colors hover:text-[#222222] cursor-pointer"
                               aria-label={`Ta bort ${item.name}`}
                               title="Ta bort"
                             >

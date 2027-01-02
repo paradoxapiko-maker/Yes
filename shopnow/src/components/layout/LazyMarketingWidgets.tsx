@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import dynamic from "next/dynamic";
 
 /**
@@ -24,8 +25,10 @@ const SheinCouponPopupSystem = dynamic(
 export default function LazyMarketingWidgets() {
   return (
     <>
-      <CustomerActivityTracker />
-      <PostConfirmationOffersExperience />
+      <Suspense fallback={null}>
+        <CustomerActivityTracker />
+        <PostConfirmationOffersExperience />
+      </Suspense>
       <SheinCouponPopupSystem />
     </>
   );

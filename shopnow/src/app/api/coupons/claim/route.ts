@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
       campaignId: matchedOffer?.offerKey ?? null,
       campaignLabel,
       source: matchedOffer ? "welcome" : "manual",
-      validHours: matchedOffer ? matchedOffer.validHoursCampaign : 24,
+      validHours: matchedOffer ? matchedOffer.validHoursCampaign : 2,
       maxUses: 1,
       codePrefix,
       categorySlug,

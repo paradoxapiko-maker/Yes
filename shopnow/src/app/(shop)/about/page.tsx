@@ -204,8 +204,8 @@ export default function AboutPage() {
                   key={item.title}
                   className="border border-[#e5e5e5] bg-white p-5 flex flex-col"
                 >
-                  <div className="w-10 h-10 bg-[#f6f6f6] flex items-center justify-center mb-4">
-                    <Icon className="h-5 w-5 text-[#222222]" strokeWidth={1.75} />
+                  <div className="mb-3.5 text-[#222222]">
+                    <Icon className="h-6 w-6" strokeWidth={1.65} />
                   </div>
                   <h3 className="text-sm font-bold text-[#222222] mb-2">
                     {item.title}

@@ -1,0 +1,14 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Större mörkgrå cirkel med talbubbla och diamant -->
+  <circle cx="28" cy="28" r="18" fill="#111111" />
+  <!-- Vit outline för talbubbla -->
+  <path d="M20 28c0-2.2 1.8-4 4-4s4 1.8 4 4-1.8 4-4 4-4-4-1.8-4-4z" stroke="white" stroke-width="1.5" fill="none"/>
+  <!-- Diamant (romb) i mitten -->
+  <rect x="26" y="26" width="4" height="4" transform="rotate(45 28 28)" fill="white"/>
+  
+  <!-- Mindre ljuslila cirkel med person-ikon, överlappande -->
+  <circle cx="38" cy="38" r="12" fill="#a855f7" />
+  <!-- Vit outline för person (head + shoulders) -->
+  <circle cx="38" cy="35" r="3" stroke="white" stroke-width="1.5" fill="none"/>
+  <path d="M33 42c0-1.5 1-2.5 2.5-2.5s2.5 1 2.5 2.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5z" stroke="white" stroke-width="1.5" fill="none"/>
+</svg>

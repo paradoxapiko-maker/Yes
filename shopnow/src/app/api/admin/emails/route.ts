@@ -10,6 +10,7 @@ import {
 import type { AutomatedEmailType } from "@/lib/emailTemplates";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const ALLOWED_TYPES = new Set<AutomatedEmailType>([
   "auto",

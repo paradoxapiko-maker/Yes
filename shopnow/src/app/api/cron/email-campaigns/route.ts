@@ -24,18 +24,26 @@ const CRON_TYPES = new Set<AutomatedEmailType>([
 ]);
 
 async function isAuthorized(request: NextRequest): Promise<boolean> {
-  const cronSecret = process.env.CRON_SECRET?.trim();
+  const cronSecret = process.env.CRON_SECRET?.trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
   const authHeader = request.headers.get("authorization")?.trim();
   const querySecret = request.nextUrl.searchParams.get("secret")?.trim();
+  const isVercelCron =
+    request.headers.get("x-vercel-cron") === "1" ||
+    Boolean(request.headers.get("user-agent")?.toLowerCase().includes("vercel-cron"));
 
   if (cronSecret) {
+    const bearerToken = authHeader?.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : null;
     if (
-      authHeader === `Bearer ${cronSecret}` ||
+      bearerToken === cronSecret ||
       (querySecret && querySecret === cronSecret)
     ) {
       return true;
     }
-  } else if (request.headers.get("x-vercel-cron") === "1") {
+  } else if (isVercelCron) {
     // Allow Vercel's native cron trigger even when CRON_SECRET is not configured
     return true;
   }

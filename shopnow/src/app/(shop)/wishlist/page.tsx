@@ -552,9 +552,9 @@ export default function WishlistPage() {
                               onClick={() => toggleFavorite(product.id)}
                               aria-label="Ta bort från önskelista"
                               title="Ta bort från önskelista"
-                              className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#222222] shadow-sm hover:bg-white hover:text-[#fa6338] transition-colors cursor-pointer"
+                              className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center bg-transparent text-[#222222] hover:text-[#fa6338] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] transition-colors cursor-pointer"
                             >
-                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                              <Trash2 className="h-4 w-4" strokeWidth={1.8} />
                             </button>
                           )}
 
@@ -688,9 +688,9 @@ export default function WishlistPage() {
                             onClick={() => toggleFavorite(product.id)}
                             aria-label="Spara i önskelista"
                             title="Spara i önskelista"
-                            className="hidden md:flex absolute top-2 right-2 h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#222222] shadow-sm hover:bg-white hover:text-[#fa6338] transition-colors cursor-pointer"
+                            className="hidden md:flex absolute top-2 right-2 h-7 w-7 items-center justify-center bg-transparent text-[#222222] hover:text-[#fa6338] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] transition-colors cursor-pointer"
                           >
-                            <HeartAddIcon className="h-3.5 w-3.5" />
+                            <HeartAddIcon className="h-4 w-4" />
                           </button>
                         </div>
 

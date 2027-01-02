@@ -57,7 +57,7 @@ const GRID_STYLE: CSSProperties = {
 };
 
 const FONT_STACK: CSSProperties = {
-  fontFamily: "Muli, Arial, Helvetica, sans-serif",
+  fontFamily: 'var(--font-shein-sans), "Muli", "Helvetica Neue", Helvetica, Arial, sans-serif',
 };
 
 interface ScrollState {

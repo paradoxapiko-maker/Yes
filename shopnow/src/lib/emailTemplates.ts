@@ -473,12 +473,12 @@ function renderCouponTicketHtml(
   }
 
   return `
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:14px 0 20px 0;border:1px solid #FED0C2;background-color:#FFF5F2;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:18px 0 24px 0;border:1px solid #F0D8C4;border-radius:12px;overflow:hidden;background-color:#ffffff;">
       ${
         countdownGifUrl
-          ? `<!-- Live Animated GIF Countdown (falls back cleanly to static expiry text) -->
+          ? `<!-- Live Temu-Style Animated GIF Countdown -->
       <tr>
-        <td style="padding:0;background-color:#FFF8F4;border-bottom:1px solid #FED0C2;text-align:center;">
+        <td style="padding:0;background-color:#FB7701;text-align:center;">
           <a href="${escapeHtml(offerClickUrl)}" style="display:block;text-decoration:none;">
             <img src="${escapeHtml(countdownGifUrl)}" alt="${escapeHtml(countdownAlt)}" width="546" style="display:block;width:100%;max-width:546px;height:auto;margin:0 auto;border:0;" />
           </a>
@@ -486,40 +486,62 @@ function renderCouponTicketHtml(
       </tr>`
           : ""
       }
-      <!-- Dynamic Visual SHEIN-Style Coupon Ticket -->
+      <!-- Dynamic Visual Temu-Style Coupon Ticket -->
       <tr>
-        <td style="padding:0;background-color:#ffffff;text-align:center;">
+        <td style="padding:12px 14px 4px 14px;background-color:#ffffff;text-align:center;">
           <a href="${escapeHtml(offerClickUrl)}" style="display:block;text-decoration:none;">
-            <img src="${escapeHtml(couponImageUrl)}" alt="${escapeHtml(altText)}" width="546" style="display:block;width:100%;height:auto;border:0;" />
+            <img src="${escapeHtml(couponImageUrl)}" alt="${escapeHtml(altText)}" width="518" style="display:block;width:100%;height:auto;border:0;border-radius:8px;" />
           </a>
         </td>
       </tr>
-      <!-- Structured Static Fallback Details, Code & Direct Actions -->
+      <!-- Clean Temu-Style White Action & Code Panel -->
       <tr>
-        <td style="padding:14px 16px;background-color:#FFF5F2;border-top:1px solid #FED0C2;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+        <td style="padding:14px 18px 20px 18px;background-color:#ffffff;">
+          <!-- Category & Offer Pill Row -->
+          <div style="margin:0 0 12px 0;">
+            <span style="display:inline-block;background-color:#FFF4EB;color:#D95300;border-radius:999px;padding:4px 10px;font-size:10.5px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">
+              ${escapeHtml(categoryLabel ? `${categoryLabel} · ${label}` : label)}
+            </span>
+          </div>
+
+          <!-- Coupon Code Box with Discount Highlight -->
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFFBF7;border:1.5px dashed #FB7701;border-radius:8px;margin:0 0 12px 0;">
             <tr>
-              <td class="nw-stack" valign="middle" style="padding:2px 10px 4px 0;text-align:left;">
-                <div style="font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:#A63E00;">
-                  ${escapeHtml(categoryLabel ? `${categoryLabel} · ${label}` : label)}
+              <td valign="middle" style="padding:12px 14px;text-align:left;">
+                <div style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#8C6B53;margin:0 0 3px 0;">
+                  RABATTKOD
                 </div>
-                <div style="margin-top:6px;font-size:13px;font-weight:800;color:#111111;">
-                  <span style="display:inline-block;background-color:${badgeColor};color:#ffffff;padding:3px 8px;font-size:11.5px;font-weight:800;letter-spacing:0.5px;margin-right:6px;">${coupon.discountPercent} % RABATT</span>
-                  <span style="display:inline-block;white-space:nowrap;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;font-weight:700;letter-spacing:1.2px;background-color:#ffffff;border:1px dashed #222222;padding:2px 8px;color:#111111;">${escapeHtml(coupon.code)}</span>
-                </div>
-                <div style="margin-top:6px;font-size:11px;line-height:17px;color:#666666;">
-                  ${escapeHtml(termsParts.join(" · "))}
+                <div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:17px;font-weight:800;letter-spacing:1.4px;color:#111111;">
+                  ${escapeHtml(coupon.code)}
                 </div>
               </td>
-              <td class="nw-stack" valign="middle" align="right" style="padding:6px 0 2px 0;white-space:nowrap;">
-                <a href="${escapeHtml(offerClickUrl)}" class="nw-btn" style="display:inline-block;background-color:#000000;color:#ffffff;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:11px 22px;border-radius:48px;">
-                  Aktivera kupong
+              <td valign="middle" align="right" style="padding:12px 14px;white-space:nowrap;">
+                <span style="display:inline-block;background-color:${isAccent ? "#FB7701" : "#111111"};color:#ffffff;border-radius:6px;padding:6px 12px;font-size:13px;font-weight:800;letter-spacing:0.4px;">
+                  ${coupon.discountPercent} % RABATT
+                </span>
+              </td>
+            </tr>
+          </table>
+
+          <!-- Terms & Expiry -->
+          <div style="margin:0 0 16px 0;font-size:11.5px;line-height:18px;color:#666666;">
+            ${escapeHtml(termsParts.join(" · "))}
+          </div>
+
+          <!-- Primary Temu-Orange Pill CTA + Secondary Cart Link -->
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+              <td align="center">
+                <a href="${escapeHtml(offerClickUrl)}" class="nw-btn" style="display:block;width:100%;box-sizing:border-box;background-color:#FB7701;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;padding:14px 24px;border-radius:999px;text-align:center;">
+                  Aktivera kupong nu
                 </a>
-                <div style="margin-top:6px;text-align:right;">
-                  <a href="${escapeHtml(cartApplyUrl)}" style="font-size:11px;font-weight:600;color:#555555;text-decoration:underline;">
-                    Direkt till kundvagn
-                  </a>
-                </div>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding-top:10px;">
+                <a href="${escapeHtml(cartApplyUrl)}" style="font-size:12px;font-weight:600;color:#555555;text-decoration:underline;">
+                  Gå direkt till kundvagnen &rarr;
+                </a>
               </td>
             </tr>
           </table>

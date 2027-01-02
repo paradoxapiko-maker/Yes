@@ -163,10 +163,7 @@ export default function HierarchicalCategoriesView({
   ];
 
   return (
-    <div
-      className="bg-white min-h-screen text-[#222]"
-      style={{ fontFamily: "Muli, Arial, Helvetica, sans-serif" }}
-    >
+    <div className="bg-white min-h-screen text-[#222222]">
       {/* ═══════════════════════════════════════════════════════════
           MOBILE TWO-PANE CATEGORY DIRECTORY (< lg) — SHEIN m.shein.se
           Endast EN kategorisektion: "SHOPPA EFTER KATEGORIER"

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Mulish } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import FooterWrapper from "@/components/layout/FooterWrapper";
@@ -10,9 +10,11 @@ import SheinAiSupportLauncher from "@/components/support/SheinAiSupportLauncher"
 import CouponUrlSync from "@/components/cart/CouponUrlSync";
 import LazyMarketingWidgets from "@/components/layout/LazyMarketingWidgets";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const sheinSans = Mulish({
+  variable: "--font-shein-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -36,7 +38,7 @@ export default function RootLayout({
   return (
     <html
       lang="sv"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${sheinSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         <link

@@ -127,12 +127,12 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
           />
         )}
 
-        {/* Desktop-only SHEIN hover Wishlist Heart (top-right) */}
+        {/* Desktop-only SHEIN hover Wishlist Heart (top-right, bare icon without circle) */}
         <button
           type="button"
           onClick={handleToggleWishlist}
           aria-label={wishlisted ? t.removeFromWishlist : t.saveToWishlist}
-          className={`hidden md:flex absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 items-center justify-center transition-opacity cursor-pointer ${
+          className={`hidden md:flex absolute top-2 right-2 z-10 w-8 h-8 items-center justify-center bg-transparent transition-opacity cursor-pointer drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] ${
             wishlisted
               ? "opacity-100 text-[#e21882]"
               : "opacity-0 group-hover:opacity-100 text-[#222222] hover:text-[#e21882]"
@@ -223,7 +223,7 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
         <Link
           href={productHref}
           prefetch={false}
-          className="flex items-center gap-1 text-[12.5px] md:text-[13px] leading-[17px] md:leading-[19px] font-normal text-[#222222] group-hover:text-[#000000] hover:underline truncate"
+          className="flex items-center gap-1 text-[12px] md:text-[13px] leading-[16px] md:leading-[18px] font-normal tracking-normal text-[#222222] group-hover:text-[#000000] hover:underline truncate"
         >
           {desktopBadge && (
             <span
@@ -231,7 +231,7 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
                 desktopBadge.variant === "trends"
                   ? "hidden md:inline-flex"
                   : "inline-flex"
-              } shrink-0 items-center text-[10px] leading-[15px] px-[5px] py-[0.5px] rounded-[2px] ${getDesktopBadgeClassName(
+              } shrink-0 items-center text-[10px] font-semibold leading-[14px] px-[5px] py-[0.5px] rounded-[2px] ${getDesktopBadgeClassName(
                 desktopBadge.variant
               )}`}
             >
@@ -246,14 +246,14 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
         </Link>
 
         {/* Price + rounded-full cart+ pill button */}
-        <div className="flex items-center justify-between gap-1.5 md:gap-2 mt-1 md:mt-1">
+        <div className="flex items-center justify-between gap-1.5 md:gap-2 mt-1.5">
           <Link
             href={productHref}
             prefetch={false}
             className="flex items-baseline flex-wrap gap-x-1.5 min-w-0"
           >
             <span
-              className={`inline-flex items-baseline font-bold leading-none md:leading-[22px] ${
+              className={`inline-flex items-baseline font-bold tabular-nums leading-none md:leading-[20px] ${
                 hasDiscount ? "text-[#fa6338]" : "text-[#000000]"
               }`}
             >
@@ -262,22 +262,22 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
                   {priceParts.prefix}
                 </span>
               )}
-              <span className="text-[16px] md:text-[18px] tracking-[-0.02em]">
+              <span className="text-[15px] md:text-[17px] tracking-[-0.02em]">
                 {priceParts.number}
               </span>
               {priceParts.suffix && (
-                <span className="text-[11px] md:text-[12.5px] font-bold">
+                <span className="text-[11px] md:text-[12px] font-bold">
                   {priceParts.suffix}
                 </span>
               )}
             </span>
             {hasDiscount && (
               <>
-                <span className="text-[11px] md:text-[12px] text-[#999999] line-through leading-none">
+                <span className="text-[11px] md:text-[12px] font-normal text-[#999999] line-through tabular-nums leading-none">
                   {formatPrice(currentProduct.compare_price!)}
                 </span>
                 {discount !== null && (
-                  <span className="hidden md:inline-flex items-center text-[10.5px] font-semibold text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[4px] leading-[15px]">
+                  <span className="hidden md:inline-flex items-center text-[10px] font-bold text-[#fa6338] border border-[#fa6338] rounded-[2px] px-[4px] leading-[14px]">
                     -{discount}%
                   </span>
                 )}

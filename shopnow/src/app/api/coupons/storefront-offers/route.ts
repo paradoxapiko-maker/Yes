@@ -16,6 +16,7 @@ import { isMarketingAutomationEnabled } from "@/lib/marketingConfig";
 import { runTwelveHourCouponAutomation } from "@/lib/emailMarketing";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const BACKGROUND_AUTO_TICK_MS = 15 * 60 * 1000;
 const EXPIRED_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;

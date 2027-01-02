@@ -28,8 +28,8 @@ export default async function OrdersPage() {
               <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.2} />
               <span><T k="dataProtected" /></span>
             </div>
-            <div className="mx-auto w-14 h-14 bg-[#f7f8fa] flex items-center justify-center mb-4">
-              <ShoppingCartOrderIcon className="h-6 w-6 text-[#222222]" />
+            <div className="mx-auto flex items-center justify-center mb-4 text-[#222222]">
+              <ShoppingCartOrderIcon className="h-8 w-8" />
             </div>
             <h1 className="text-[20px] font-bold text-[#222222] uppercase tracking-wide mb-2">
               <T k="myOrders" />

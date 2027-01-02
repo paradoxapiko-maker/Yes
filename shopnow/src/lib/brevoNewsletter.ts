@@ -58,17 +58,36 @@ export interface BrevoConfigStatus {
   smtpPort: number;
 }
 
+function cleanEnvValue(value: string | undefined): string {
+  if (!value) return "";
+  return value.trim().replace(/^["']|["']$/g, "").trim();
+}
+
 function isPlaceholder(value: string | undefined): boolean {
   if (!value) return true;
-  const trimmed = value.trim();
+  const trimmed = cleanEnvValue(value);
   if (!trimmed) return true;
   return /^(your_|xkeysib-xxx|re_xxx|placeholder|changeme)/i.test(trimmed);
 }
 
 function getBrevoApiKey(): string | null {
-  const key = process.env.BREVO_API_KEY?.trim();
+  const key = cleanEnvValue(process.env.BREVO_API_KEY);
   if (!key || isPlaceholder(key)) return null;
   return key;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 12_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function getBrevoSmtpConfig(): {
@@ -78,21 +97,21 @@ function getBrevoSmtpConfig(): {
   pass: string;
 } | null {
   const host =
-    process.env.BREVO_SMTP_HOST?.trim() ||
-    process.env.SMTP_HOST?.trim() ||
+    cleanEnvValue(process.env.BREVO_SMTP_HOST) ||
+    cleanEnvValue(process.env.SMTP_HOST) ||
     DEFAULT_BREVO_SMTP_HOST;
   const portRaw =
-    process.env.BREVO_SMTP_PORT?.trim() ||
-    process.env.SMTP_PORT?.trim() ||
+    cleanEnvValue(process.env.BREVO_SMTP_PORT) ||
+    cleanEnvValue(process.env.SMTP_PORT) ||
     String(DEFAULT_BREVO_SMTP_PORT);
   const port = Number.parseInt(portRaw, 10) || DEFAULT_BREVO_SMTP_PORT;
   const user =
-    process.env.BREVO_SMTP_USER?.trim() || process.env.SMTP_USER?.trim() || "";
+    cleanEnvValue(process.env.BREVO_SMTP_USER) ||
+    cleanEnvValue(process.env.SMTP_USER);
   const pass =
-    process.env.BREVO_SMTP_PASS?.trim() ||
-    process.env.BREVO_SMTP_KEY?.trim() ||
-    process.env.SMTP_PASS?.trim() ||
-    "";
+    cleanEnvValue(process.env.BREVO_SMTP_PASS) ||
+    cleanEnvValue(process.env.BREVO_SMTP_KEY) ||
+    cleanEnvValue(process.env.SMTP_PASS);
 
   if (!user || !pass || isPlaceholder(user) || isPlaceholder(pass)) {
     return null;
@@ -130,32 +149,37 @@ export async function checkBrevoSenderVerification(): Promise<{
   active?: boolean;
   error?: string;
 }> {
+  const senderEmail = getSenderEmail();
   const apiKey = getBrevoApiKey();
   if (!apiKey) {
     return {
       checked: false,
       verified: false,
-      senderEmail: NEWSLETTER_SENDER_EMAIL,
+      senderEmail,
       error: "BREVO_API_KEY saknas i miljövariablerna.",
     };
   }
 
   try {
-    const response = await fetch(`${BREVO_API_BASE}/senders`, {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-        "api-key": apiKey,
+    const response = await fetchWithTimeout(
+      `${BREVO_API_BASE}/senders`,
+      {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          "api-key": apiKey,
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    });
+      8_000
+    );
 
     if (!response.ok) {
       const bodyText = await response.text().catch(() => "");
       return {
         checked: true,
         verified: false,
-        senderEmail: NEWSLETTER_SENDER_EMAIL,
+        senderEmail,
         error: `Brevo API svarade med HTTP ${response.status}: ${bodyText.slice(0, 200)}`,
       };
     }
@@ -165,33 +189,33 @@ export async function checkBrevoSenderVerification(): Promise<{
     };
 
     const match = data.senders?.find(
-      (s) => s.email?.toLowerCase() === NEWSLETTER_SENDER_EMAIL.toLowerCase()
+      (s) => s.email?.toLowerCase() === senderEmail.toLowerCase()
     );
 
     if (!match) {
       return {
         checked: true,
         verified: false,
-        senderEmail: NEWSLETTER_SENDER_EMAIL,
+        senderEmail,
         active: false,
-        error: `Avsändaren ${NEWSLETTER_SENDER_EMAIL} hittades inte bland verifierade avsändare i Brevo.`,
+        error: `Avsändaren ${senderEmail} hittades inte bland verifierade avsändare i Brevo.`,
       };
     }
 
     return {
       checked: true,
       verified: Boolean(match.active),
-      senderEmail: NEWSLETTER_SENDER_EMAIL,
+      senderEmail,
       active: Boolean(match.active),
       error: match.active
         ? undefined
-        : `Avsändaren ${NEWSLETTER_SENDER_EMAIL} är registrerad i Brevo men ännu inte aktiverad/verifierad.`,
+        : `Avsändaren ${senderEmail} är registrerad i Brevo men ännu inte aktiverad/verifierad.`,
     };
   } catch (error) {
     return {
       checked: true,
       verified: false,
-      senderEmail: NEWSLETTER_SENDER_EMAIL,
+      senderEmail,
       error: error instanceof Error ? error.message : "Okänt nätverksfel mot Brevo",
     };
   }
@@ -276,15 +300,19 @@ async function sendViaBrevoApi(
     scheduledAtIso?: string
   ): Promise<BrevoSendResult> => {
     try {
-      const response = await fetch(`${BREVO_API_BASE}/smtp/email`, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-          "api-key": apiKey,
+      const response = await fetchWithTimeout(
+        `${BREVO_API_BASE}/smtp/email`,
+        {
+          method: "POST",
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+            "api-key": apiKey,
+          },
+          body: JSON.stringify(buildPayload(scheduledAtIso)),
         },
-        body: JSON.stringify(buildPayload(scheduledAtIso)),
-      });
+        12_000
+      );
 
       const rawText = await response.text().catch(() => "");
       let parsed: Record<string, unknown> = {};
@@ -787,15 +815,19 @@ export async function syncBrevoContact(
   };
 
   try {
-    const response = await fetch(`${BREVO_API_BASE}/contacts`, {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "api-key": apiKey,
+    const response = await fetchWithTimeout(
+      `${BREVO_API_BASE}/contacts`,
+      {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          "api-key": apiKey,
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
+      5_000
+    );
 
     if (!response.ok) {
       const bodyText = await response.text().catch(() => "");

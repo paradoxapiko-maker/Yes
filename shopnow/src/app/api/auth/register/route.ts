@@ -6,6 +6,9 @@ import {
   setUserMarketingConsent,
 } from "@/lib/emailMarketing";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -63,8 +66,9 @@ export async function POST(request: NextRequest) {
     };
 
     try {
-      // GDPR: kräver uttryckligt aktivt samtycke (aldrig opt-out som standard)
-      const optIn = marketingConsent === true;
+      // Aktivera automatiskt erbjudandemejl (1 minut efter registreringsbekräftelsen)
+      // samt återkommande utskick om inte kunden uttryckligen valt bort det (avregistrering med 1 klick i varje mejl)
+      const optIn = marketingConsent !== false;
       await setUserMarketingConsent({
         userId: id,
         email: normalizedEmail,

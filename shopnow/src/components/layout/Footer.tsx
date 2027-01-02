@@ -89,10 +89,7 @@ export default function Footer() {
   }));
 
   return (
-    <footer
-      className="mt-auto bg-[#fafafa] text-[#666666]"
-      style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
-    >
+    <footer className="mt-auto bg-[#fafafa] text-[#666666]">
       {/* ═══════════════════════════════════════════════════════════
           MOBILE FOOTER (< md) — Kompakt SHEIN-mobilstruktur
           ═══════════════════════════════════════════════════════════ */}
@@ -178,13 +175,11 @@ export default function Footer() {
 
             {/* Höger: Sociala medier -> Nyhetsbrev */}
             <aside className="min-w-0 px-[10px] lg:px-0">
-              <div className="flex flex-row flex-wrap items-start gap-x-[10px] mb-[20px]">
-                <div>
-                  <SectionHeading className="mb-[16px]">
-                    {t.findUsOn}
-                  </SectionHeading>
-                  <FooterSocialIcons align="left" size="md" />
-                </div>
+              <div className="mb-[26px]">
+                <SectionHeading className="mb-[14px]">
+                  {t.findUsOn}
+                </SectionHeading>
+                <FooterSocialIcons align="left" size="md" />
               </div>
 
               <div className="mb-[20px]">

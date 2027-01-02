@@ -123,9 +123,9 @@ describe("Coupon tier rules & capped deductions", () => {
     assert.equal(coupons.pickNextCouponTier(100), 15);
   });
 
-  it("uses immediate post-registration offer email and 12-hour recurring coupon campaign interval", () => {
-    assert.equal(coupons.COUPON_WELCOME_DELAY_MINUTES, 0);
-    assert.equal(coupons.COUPON_WELCOME_DELAY_MS, 0);
+  it("uses 1-minute post-registration offer email delay and 12-hour recurring coupon campaign interval", () => {
+    assert.equal(coupons.COUPON_WELCOME_DELAY_MINUTES, 1);
+    assert.equal(coupons.COUPON_WELCOME_DELAY_MS, 60 * 1000);
     assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_HOURS, 12);
     assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MINUTES, 720);
     assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MS, 12 * 60 * 60 * 1000);
@@ -1066,6 +1066,38 @@ describe("Email automation ordering & duplicate prevention", () => {
       ),
       "send_coupon_campaign"
     );
+
+    // 6. Cron jitter grace (up to 2 minutes before 12h) prevents skipping an entire cron cycle
+    assert.equal(
+      evaluateTwelveHourRecipientStage(
+        {
+          consent_source: "account",
+          registration_confirmed_at: null,
+          welcome_sent_at: null,
+          last_coupon_email_at: new Date(
+            NOW_MS - (12 * HOUR_MS - 30 * 1000)
+          ).toISOString(),
+        },
+        NOW_MS,
+        false
+      ),
+      "send_coupon_campaign"
+    );
+    assert.equal(
+      evaluateTwelveHourRecipientStage(
+        {
+          consent_source: "account",
+          registration_confirmed_at: null,
+          welcome_sent_at: null,
+          last_coupon_email_at: new Date(
+            NOW_MS - (12 * HOUR_MS - 10 * 60 * 1000)
+          ).toISOString(),
+        },
+        NOW_MS,
+        false
+      ),
+      "cooldown"
+    );
   });
 
   it("sends confirmation -> welcome -> 12h campaign in strict order and blocks welcome if confirmation fails", async () => {
@@ -1226,11 +1258,11 @@ describe("Email automation ordering & duplicate prevention", () => {
     );
   });
 
-  it("sends ONE active coupon (e.g. 100 %) immediately right after registration confirmation and never sends all coupons at once", async () => {
+  it("sends ONE active coupon (e.g. 100 %) scheduled 1 minute after registration confirmation and never sends all coupons at once", async () => {
     const { marketing, prefStore, dispatchStore, sentEmails } =
       createMockAutomationHarness();
-    assert.equal(marketing.WELCOME_EMAIL_DELAY_MINUTES, 0);
-    assert.equal(marketing.WELCOME_EMAIL_DELAY_MS, 0);
+    assert.equal(marketing.WELCOME_EMAIL_DELAY_MINUTES, 1);
+    assert.equal(marketing.WELCOME_EMAIL_DELAY_MS, 60 * 1000);
 
     prefStore.set("u-3", {
       user_id: "u-3",
@@ -1265,13 +1297,14 @@ describe("Email automation ordering & duplicate prevention", () => {
     assert.equal(seq.welcome.discountPercent, 100);
     assert.equal(seq.welcome.offerKey, "offer-100");
     assert.match(seq.welcome.couponCode, /^VALKOMMEN100-/);
-    assert.equal(seq.welcome.scheduledAt, undefined);
+    const expectedWelcomeScheduledAt = new Date(NOW_MS + 60 * 1000).toISOString();
+    assert.equal(seq.welcome.scheduledAt, expectedWelcomeScheduledAt);
 
     assert.equal(sentEmails.length, 2);
     assert.equal(sentEmails[0].kind, "registration_confirmation");
     assert.equal(sentEmails[0].scheduledAt, null);
     assert.equal(sentEmails[1].kind, "welcome");
-    assert.equal(sentEmails[1].scheduledAt, null);
+    assert.equal(sentEmails[1].scheduledAt, expectedWelcomeScheduledAt);
     assert.match(sentEmails[1].subject, /100 % RABATT/);
     // Verifiera att ENBART EN kupong skickas i mejlet (aldrig flera samtidigt)
     const imageMatches = sentEmails[1].html.match(/\/api\/coupons\/image\//g) ?? [];

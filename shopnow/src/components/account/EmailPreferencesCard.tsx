@@ -94,8 +94,8 @@ export default function EmailPreferencesCard() {
     <section className="bg-white px-5 py-6 sm:px-7">
       <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#e5e5e5]">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center bg-[#f6f6f6] text-[#222222]">
-            <Mail className="h-4 w-4" strokeWidth={1.75} />
+          <div className="mt-0.5 shrink-0 text-[#222222]">
+            <Mail className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div>
             <h2 className="text-[15px] font-bold text-[#222222]">
