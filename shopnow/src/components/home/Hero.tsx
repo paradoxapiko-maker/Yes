@@ -185,12 +185,32 @@ interface HeroProps {
   products?: Product[];
 }
 
+function useIsDesktopViewport(): boolean | null {
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  return isDesktop;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    MOBILE-ONLY HERO CAROUSEL (< md)
    Full-bleed background images inspired by SHEIN.se mobile homepage.
    Does NOT affect desktop (md+).
    ═══════════════════════════════════════════════════════════════════ */
-function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
+function MobileBackgroundHeroCarousel({
+  slides,
+  isActiveViewport,
+}: {
+  slides: HeroSlide[];
+  isActiveViewport: boolean;
+}) {
   const { formatPrice } = useLocale();
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -204,12 +224,12 @@ function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
   );
 
   useEffect(() => {
-    if (paused || slides.length <= 1) return;
+    if (!isActiveViewport || paused || slides.length <= 1) return;
     const timer = setInterval(() => {
       setIdx((prev) => (prev + 1) % slides.length);
     }, 5500);
     return () => clearInterval(timer);
-  }, [paused, slides.length]);
+  }, [isActiveViewport, paused, slides.length]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
@@ -259,6 +279,7 @@ function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
                   fill
                   loading={sIdx === 0 ? "eager" : "lazy"}
                   fetchPriority={sIdx === 0 ? "high" : "auto"}
+                  decoding="async"
                   sizes="100vw"
                   className={`object-cover object-center transition-transform duration-[900ms] ease-out ${
                     idx === sIdx ? "scale-100" : "scale-105"
@@ -324,7 +345,8 @@ function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
                             src={card.image}
                             alt={card.title}
                             fill
-                            loading={sIdx === 0 ? "eager" : "lazy"}
+                            loading="lazy"
+                            decoding="async"
                             sizes="80px"
                             className="object-cover"
                           />
@@ -371,7 +393,13 @@ function MobileBackgroundHeroCarousel({ slides }: { slides: HeroSlide[] }) {
 /* ═══════════════════════════════════════════════════════════════════
    DESKTOP HERO CAROUSEL (md+) — Preserved SHEIN.se desktop layout
    ═══════════════════════════════════════════════════════════════════ */
-function DesktopSheinHeroCarousel({ slides }: { slides: HeroSlide[] }) {
+function DesktopSheinHeroCarousel({
+  slides,
+  isActiveViewport,
+}: {
+  slides: HeroSlide[];
+  isActiveViewport: boolean;
+}) {
   const { formatPrice } = useLocale();
   const [idx, setIdx] = useState(0);
   const [animating, setAnimating] = useState(false);
@@ -391,12 +419,12 @@ function DesktopSheinHeroCarousel({ slides }: { slides: HeroSlide[] }) {
   );
 
   useEffect(() => {
-    if (paused) return;
+    if (!isActiveViewport || paused) return;
     timerRef.current = setTimeout(() => go(idx + 1), 6000);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [idx, go, paused]);
+  }, [idx, go, isActiveViewport, paused]);
 
   const slide = slides[idx] ?? slides[0];
   const isSale = slide.variant === "sale";
@@ -516,8 +544,9 @@ function DesktopSheinHeroCarousel({ slides }: { slides: HeroSlide[] }) {
                       src={card.image}
                       alt={card.title}
                       fill
-                      loading={idx === 0 ? "eager" : "lazy"}
+                      loading={idx === 0 && cardIdx === 0 ? "eager" : "lazy"}
                       fetchPriority={idx === 0 && cardIdx === 0 ? "high" : "auto"}
+                      decoding="async"
                       sizes="186px"
                       className="object-cover shein-img-zoom"
                     />
@@ -584,12 +613,19 @@ function DesktopSheinHeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
 export default function Hero({ products = [] }: HeroProps) {
   const { t } = useLocale();
+  const isDesktop = useIsDesktopViewport();
   const slides = useMemo(() => buildHeroSlides(products, t), [products, t]);
 
   return (
     <div className="bg-white">
-      <MobileBackgroundHeroCarousel slides={slides} />
-      <DesktopSheinHeroCarousel slides={slides} />
+      <MobileBackgroundHeroCarousel
+        slides={slides}
+        isActiveViewport={isDesktop === false}
+      />
+      <DesktopSheinHeroCarousel
+        slides={slides}
+        isActiveViewport={isDesktop === true}
+      />
     </div>
   );
 }

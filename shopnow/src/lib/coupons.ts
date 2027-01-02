@@ -86,20 +86,19 @@ export const COUPON_TIERS: Record<CouponTierPercent, CouponTierSpec> = {
   100: createTierSpec(100, 13),
 };
 
-export const COUPON_WELCOME_DELAY_MINUTES = 16;
-export const COUPON_WELCOME_DELAY_HOURS = COUPON_WELCOME_DELAY_MINUTES / 60;
-export const COUPON_WELCOME_DELAY_MS =
-  COUPON_WELCOME_DELAY_MINUTES * 60 * 1000;
+export const COUPON_WELCOME_DELAY_MINUTES = 0;
+export const COUPON_WELCOME_DELAY_HOURS = 0;
+export const COUPON_WELCOME_DELAY_MS = 0;
 
-export const COUPON_AUTOMATION_INTERVAL_MINUTES = 16;
-export const COUPON_AUTOMATION_INTERVAL_HOURS =
-  COUPON_AUTOMATION_INTERVAL_MINUTES / 60;
+export const COUPON_AUTOMATION_INTERVAL_HOURS = 12;
+export const COUPON_AUTOMATION_INTERVAL_MINUTES =
+  COUPON_AUTOMATION_INTERVAL_HOURS * 60;
 export const COUPON_AUTOMATION_INTERVAL_MS =
   COUPON_AUTOMATION_INTERVAL_MINUTES * 60 * 1000;
 
 /**
  * Returnerar konfigurerat kampanjintervall i millisekunder från miljövariabel
- * (`EMAIL_CAMPAIGN_INTERVAL_MINUTES`, standard 16 minuter).
+ * (`EMAIL_CAMPAIGN_INTERVAL_MINUTES`, standard 720 minuter = 12 timmar).
  *
  * Inputs: none.
  * Output: number (milliseconds).
@@ -111,6 +110,7 @@ export function getConfiguredCouponIntervalMs(): number {
 
 export type CouponSource =
   | "welcome"
+  | "automation_12h"
   | "automation_16h"
   | "manual"
   | "doxa_sync"
@@ -420,6 +420,7 @@ export function generateCouponCode(
 
 const VALID_SOURCES = new Set<CouponSource>([
   "welcome",
+  "automation_12h",
   "automation_16h",
   "manual",
   "doxa_sync",

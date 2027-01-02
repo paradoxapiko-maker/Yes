@@ -123,11 +123,12 @@ describe("Coupon tier rules & capped deductions", () => {
     assert.equal(coupons.pickNextCouponTier(100), 15);
   });
 
-  it("uses 16-minute post-welcome delay and 16-minute recurring coupon campaign interval", () => {
-    assert.equal(coupons.COUPON_WELCOME_DELAY_MINUTES, 16);
-    assert.equal(coupons.COUPON_WELCOME_DELAY_MS, 16 * 60 * 1000);
-    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MINUTES, 16);
-    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MS, 16 * 60 * 1000);
+  it("uses immediate post-registration offer email and 12-hour recurring coupon campaign interval", () => {
+    assert.equal(coupons.COUPON_WELCOME_DELAY_MINUTES, 0);
+    assert.equal(coupons.COUPON_WELCOME_DELAY_MS, 0);
+    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_HOURS, 12);
+    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MINUTES, 720);
+    assert.equal(coupons.COUPON_AUTOMATION_INTERVAL_MS, 12 * 60 * 60 * 1000);
   });
 });
 
@@ -958,13 +959,14 @@ describe("Email automation ordering & duplicate prevention", () => {
     return { marketing, prefStore, dispatchStore, campaignCouponsStore, sentEmails };
   }
 
-  it("evaluateSixteenHourRecipientStage enforces welcome before 16h campaigns and 16h cooldown after welcome", () => {
+  it("evaluateTwelveHourRecipientStage enforces welcome before 12h campaigns and 12h cooldown after welcome", () => {
     const { marketing } = createMockAutomationHarness();
-    const { evaluateSixteenHourRecipientStage } = marketing;
+    const { evaluateTwelveHourRecipientStage } = marketing;
+    const HOUR_MS = 60 * 60 * 1000;
 
     // 1. Brand new registered user missing confirmation & welcome
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "register",
           registration_confirmed_at: null,
@@ -979,7 +981,7 @@ describe("Email automation ordering & duplicate prevention", () => {
 
     // Even with force=true, new customer must receive confirmation + welcome first
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "register",
           registration_confirmed_at: null,
@@ -994,7 +996,7 @@ describe("Email automation ordering & duplicate prevention", () => {
 
     // 2. Confirmed user who still needs welcome email
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "register",
           registration_confirmed_at: new Date(NOW_MS - 1000).toISOString(),
@@ -1007,13 +1009,13 @@ describe("Email automation ordering & duplicate prevention", () => {
       "send_welcome"
     );
 
-    // 3. Welcome sent 15 minutes ago -> must wait 16 minutes before first recurring coupon campaign
+    // 3. Welcome sent 11 hours ago -> must wait 12 hours before first recurring coupon campaign
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "register",
-          registration_confirmed_at: new Date(NOW_MS - 16 * 60 * 1000).toISOString(),
-          welcome_sent_at: new Date(NOW_MS - 15 * 60 * 1000).toISOString(),
+          registration_confirmed_at: new Date(NOW_MS - 12 * HOUR_MS).toISOString(),
+          welcome_sent_at: new Date(NOW_MS - 11 * HOUR_MS).toISOString(),
           last_coupon_email_at: null,
         },
         NOW_MS,
@@ -1022,13 +1024,13 @@ describe("Email automation ordering & duplicate prevention", () => {
       "cooldown"
     );
 
-    // 4. Welcome sent 16 minutes ago -> eligible for first recurring coupon campaign
+    // 4. Welcome sent 12 hours ago -> eligible for first recurring coupon campaign
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "register",
-          registration_confirmed_at: new Date(NOW_MS - 17 * 60 * 1000).toISOString(),
-          welcome_sent_at: new Date(NOW_MS - 16 * 60 * 1000).toISOString(),
+          registration_confirmed_at: new Date(NOW_MS - 13 * HOUR_MS).toISOString(),
+          welcome_sent_at: new Date(NOW_MS - 12 * HOUR_MS).toISOString(),
           last_coupon_email_at: null,
         },
         NOW_MS,
@@ -1037,14 +1039,14 @@ describe("Email automation ordering & duplicate prevention", () => {
       "send_coupon_campaign"
     );
 
-    // 5. Existing user on coupon cycle waits 16 minutes between campaigns
+    // 5. Existing user on coupon cycle waits 12 hours between campaigns
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "account",
           registration_confirmed_at: null,
           welcome_sent_at: null,
-          last_coupon_email_at: new Date(NOW_MS - 15 * 60 * 1000).toISOString(),
+          last_coupon_email_at: new Date(NOW_MS - 11 * HOUR_MS).toISOString(),
         },
         NOW_MS,
         false
@@ -1052,12 +1054,12 @@ describe("Email automation ordering & duplicate prevention", () => {
       "cooldown"
     );
     assert.equal(
-      evaluateSixteenHourRecipientStage(
+      evaluateTwelveHourRecipientStage(
         {
           consent_source: "account",
           registration_confirmed_at: null,
           welcome_sent_at: null,
-          last_coupon_email_at: new Date(NOW_MS - 16 * 60 * 1000).toISOString(),
+          last_coupon_email_at: new Date(NOW_MS - 12 * HOUR_MS).toISOString(),
         },
         NOW_MS,
         false
@@ -1066,7 +1068,7 @@ describe("Email automation ordering & duplicate prevention", () => {
     );
   });
 
-  it("sends confirmation -> welcome -> 16h campaign in strict order and blocks welcome if confirmation fails", async () => {
+  it("sends confirmation -> welcome -> 12h campaign in strict order and blocks welcome if confirmation fails", async () => {
     const { marketing, prefStore, sentEmails } = createMockAutomationHarness({
       failFirstSend: true,
     });
@@ -1104,8 +1106,8 @@ describe("Email automation ordering & duplicate prevention", () => {
     assert.equal(prefStore.get("u-1").registration_confirmed_at, null);
     assert.equal(prefStore.get("u-1").welcome_sent_at, null);
 
-    // Next hourly cron catches up in exact order (confirmation -> welcome) and does NOT send a 16h campaign yet
-    const cronCatchup = await marketing.runSixteenHourCouponAutomation({
+    // Next hourly cron catches up in exact order (confirmation -> welcome) and does NOT send a 12h campaign yet
+    const cronCatchup = await marketing.runTwelveHourCouponAutomation({
       nowMs: NOW_MS + 30 * 60 * 1000,
     });
     assert.equal(cronCatchup.sentCount, 0);
@@ -1114,44 +1116,44 @@ describe("Email automation ordering & duplicate prevention", () => {
       ["registration_confirmation", "welcome"]
     );
 
-    // Pin welcome_sent_at to NOW_MS + 1m for deterministic 16-minute progression checks
-    const MIN_MS = 60 * 1000;
-    const welcomeMs = NOW_MS + MIN_MS;
+    // Pin welcome_sent_at for deterministic 12-hour progression checks
+    const HOUR_MS = 60 * 60 * 1000;
+    const welcomeMs = NOW_MS + 60 * 1000;
     prefStore.get("u-1").welcome_sent_at = new Date(welcomeMs).toISOString();
 
-    // 15 minutes after welcome: still in 16-minute cooldown -> no recurring coupon campaign yet
-    const cronTooEarly = await marketing.runSixteenMinuteCouponAutomation({
-      nowMs: welcomeMs + 15 * MIN_MS,
+    // 11 hours after welcome: still in 12-hour cooldown -> no recurring coupon campaign yet
+    const cronTooEarly = await marketing.runTwelveHourCouponAutomation({
+      nowMs: welcomeMs + 11 * HOUR_MS,
     });
     assert.equal(cronTooEarly.sentCount, 0);
     assert.equal(sentEmails.length, 2);
 
-    // 16 minutes after welcome: first recurring coupon campaign is sent (next unsent offer: 85 %, never repeating 100 %!)
-    const firstCampaignMs = welcomeMs + 16 * MIN_MS;
-    const cronAt16m = await marketing.runSixteenMinuteCouponAutomation({
+    // 12 hours after welcome: first recurring coupon campaign is sent (next unsent offer: 85 %, never repeating 100 %!)
+    const firstCampaignMs = welcomeMs + 12 * HOUR_MS;
+    const cronAt12h = await marketing.runTwelveHourCouponAutomation({
       nowMs: firstCampaignMs,
     });
-    assert.equal(cronAt16m.sentCount, 1);
-    assert.equal(cronAt16m.couponsCreated[0].discountPercent, 85);
-    assert.equal(cronAt16m.couponsCreated[0].offerKey, "offer-85");
+    assert.equal(cronAt12h.sentCount, 1);
+    assert.equal(cronAt12h.couponsCreated[0].discountPercent, 85);
+    assert.equal(cronAt12h.couponsCreated[0].offerKey, "offer-85");
     assert.deepEqual(
       sentEmails.map((e) => e.kind),
       ["registration_confirmation", "welcome", "coupon_campaign"]
     );
 
-    // 15 minutes after first campaign: still in 16-minute cooldown -> no second campaign yet
-    const cronAt31m = await marketing.runSixteenMinuteCouponAutomation({
-      nowMs: firstCampaignMs + 15 * MIN_MS,
+    // 11 hours after first campaign: still in 12-hour cooldown -> no second campaign yet
+    const cronAt23h = await marketing.runTwelveHourCouponAutomation({
+      nowMs: firstCampaignMs + 11 * HOUR_MS,
     });
-    assert.equal(cronAt31m.sentCount, 0);
+    assert.equal(cronAt23h.sentCount, 0);
 
-    // 16 minutes after first campaign: second coupon campaign rotates to 70 % (never repeating 100 % or 85 %)
-    const cronAt32m = await marketing.runSixteenMinuteCouponAutomation({
-      nowMs: firstCampaignMs + 16 * MIN_MS,
+    // 12 hours after first campaign: second coupon campaign rotates to 70 % (never repeating 100 % or 85 %)
+    const cronAt24h = await marketing.runTwelveHourCouponAutomation({
+      nowMs: firstCampaignMs + 12 * HOUR_MS,
     });
-    assert.equal(cronAt32m.sentCount, 1);
-    assert.equal(cronAt32m.couponsCreated[0].discountPercent, 70);
-    assert.equal(cronAt32m.couponsCreated[0].offerKey, "offer-70");
+    assert.equal(cronAt24h.sentCount, 1);
+    assert.equal(cronAt24h.couponsCreated[0].discountPercent, 70);
+    assert.equal(cronAt24h.couponsCreated[0].offerKey, "offer-70");
   });
 
   it("prevents duplicate confirmation, welcome, and 16h campaign emails under concurrent calls", async () => {
@@ -1210,12 +1212,12 @@ describe("Email automation ordering & duplicate prevention", () => {
     ]);
     assert.equal(sentEmails.filter((e) => e.kind === "welcome").length, 1);
 
-    // Advance 16 minutes after welcome and run two concurrent invocations -> only 1 sent
-    const t16m =
-      Date.parse(prefStore.get("u-2").welcome_sent_at) + 16 * 60 * 1000;
+    // Advance 12 hours after welcome and run two concurrent invocations -> only 1 sent
+    const t12h =
+      Date.parse(prefStore.get("u-2").welcome_sent_at) + 12 * 60 * 60 * 1000;
     const [r1, r2] = await Promise.all([
-      marketing.runSixteenMinuteCouponAutomation({ nowMs: t16m }),
-      marketing.runSixteenMinuteCouponAutomation({ nowMs: t16m }),
+      marketing.runTwelveHourCouponAutomation({ nowMs: t12h }),
+      marketing.runTwelveHourCouponAutomation({ nowMs: t12h }),
     ]);
     assert.equal(r1.sentCount + r2.sentCount, 1);
     assert.equal(
@@ -1869,7 +1871,7 @@ describe("Post-confirmation Temu-style website offers flow", () => {
     assert.equal(bundle.coupons[0].mode, "unlockable");
   });
 
-  it("verifies StrictMode-safe confirmation handoff, dual cookie fallback, and full Temu animation suite (mobile + desktop)", () => {
+  it("verifies StrictMode-safe confirmation handoff, authentic SHEIN coupon popup design (no AI clutter), and 12h cron config", () => {
     const confirmRoute = fs.readFileSync(
       path.resolve(SRC_ROOT, "app/api/auth/confirm-registration/route.ts"),
       "utf8"
@@ -1899,34 +1901,46 @@ describe("Post-confirmation Temu-style website offers flow", () => {
     assert.match(modalSrc, /noweste_confirm_ready/);
     assert.match(modalSrc, /visibilityState/);
 
-    // Temu-inspirerade animationer: Coupon, Flash Sale, Motion UI, Micro-interactions & övergångar
-    for (const cls of [
-      "nw-coupon-stamp",
-      "nw-coupon-shimmer",
-      "nw-percent-pop",
-      "nw-confetti-particle",
-      "nw-check-pop",
-      "nw-flash-ribbon",
-      "nw-flash-dot",
-      "nw-flash-ring",
-      "nw-zap-pulse",
-      "nw-progress-shimmer",
-      "nw-price-drop-arrow",
-      "nw-sheet-enter",
-      "nw-sheet-exit",
-      "nw-backdrop-exit",
-      "nw-stagger-item",
-      "nw-aurora-orb",
-      "nw-cta-shine",
-      "shein-tap",
-      "shein-micro-pop",
-      "shein-badge-pop",
-    ]) {
-      assert.ok(
-        modalSrc.includes(cls),
-        `Expected Temu animation class '${cls}' in PostConfirmationOffersExperience.tsx`
-      );
-    }
+    // Autentisk SHEIN-design utan AI-glitterstjärnor, aurora-orbs eller konfetti
+    assert.match(modalSrc, /SheinCouponTicket/);
+    assert.match(modalSrc, /shein-coupon-modal-enter/);
+    assert.match(modalSrc, /#FFEFE5/);
+    assert.match(modalSrc, /#A63E00/);
+    assert.doesNotMatch(modalSrc, /SparkleStarField|nw-aurora-orb|ActivationConfettiBurst|nw-flash-ribbon|nw-glow-coral|nw-glow-gold/);
+
+    // Storefront automatisk SHEIN kupongpop-up & biljettkomponent
+    const popupSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/marketing/SheinCouponPopupSystem.tsx"),
+      "utf8"
+    );
+    assert.match(popupSrc, /\/api\/coupons\/storefront-offers/);
+    assert.match(popupSrc, /SheinCouponTicket/);
+    assert.match(popupSrc, /max-w-\[375px\]/);
+    assert.match(popupSrc, /#FFEFE5/);
+    assert.match(popupSrc, /#A63E00/);
+    assert.match(popupSrc, /#FF3351/);
+    assert.doesNotMatch(popupSrc, /SparkleStarField|nw-aurora-orb|SpinToWinWheel|ScratchAndWinCard|Sparkles/);
+
+    const ticketSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/marketing/SheinCouponTicket.tsx"),
+      "utf8"
+    );
+    assert.match(ticketSrc, /#FFF5F2/);
+    assert.match(ticketSrc, /#FED0C2/);
+    assert.match(ticketSrc, /#F93A00/);
+    assert.match(ticketSrc, /#FA4D61/);
+    assert.match(ticketSrc, /#F5F5F5/);
+    assert.doesNotMatch(ticketSrc, /maxDeductionSek\s*\}\s*kr/i);
+
+    // Kupongbild i e-post utan AI-glitterstjärnor
+    const imageRouteSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "app/api/coupons/image/[code]/route.tsx"),
+      "utf8"
+    );
+    assert.match(imageRouteSrc, /#FFF5F2/);
+    assert.match(imageRouteSrc, /#FED0C2/);
+    assert.match(imageRouteSrc, /#F93A00/);
+    assert.doesNotMatch(imageRouteSrc, /M12 0L14\.6 9\.4/);
 
     // Mobil + dator responsivitet & aldrig exponera kr-avdrag eller kortlogotyper i UI
     assert.match(modalSrc, /max-h-\[92dvh\]/);
@@ -1934,31 +1948,22 @@ describe("Post-confirmation Temu-style website offers flow", () => {
     assert.doesNotMatch(modalSrc, /maxDeductionSek\s*\}\s*kr/i);
     assert.doesNotMatch(modalSrc, /\b(?:Mastercard|Swish|Visa\s+kort|Visa\s+card)\b/i);
 
+    // Cron-konfiguration kör 12-timmars kupongautomatisering
+    const vercelCfg = fs.readFileSync(
+      path.resolve(SRC_ROOT, "..", "vercel.json"),
+      "utf8"
+    );
+    assert.match(vercelCfg, /coupon_12h/);
+
     const cssSrc = fs.readFileSync(
       path.resolve(SRC_ROOT, "app/globals.css"),
       "utf8"
     );
-    for (const keyframe of [
-      "@keyframes nw-sheet-up",
-      "@keyframes nw-sheet-down-out",
-      "@keyframes nw-coupon-stamp-in",
-      "@keyframes nw-confetti-burst",
-      "@keyframes nw-flash-ribbon-flow",
-      "@keyframes nw-flash-ping",
-      "@keyframes nw-zap-flicker",
-    ]) {
-      assert.ok(
-        cssSrc.includes(keyframe),
-        `Expected CSS keyframe '${keyframe}' in globals.css`
-      );
-    }
+    assert.match(cssSrc, /@keyframes shein-coupon-modal-in/);
     const reducedSection = cssSrc.slice(
       cssSrc.indexOf("prefers-reduced-motion: reduce")
     );
-    assert.match(reducedSection, /\.nw-sheet-enter/);
-    assert.match(reducedSection, /\.nw-coupon-stamp/);
-    assert.match(reducedSection, /\.nw-confetti-particle/);
-    assert.match(reducedSection, /\.nw-flash-ribbon/);
+    assert.match(reducedSection, /\.shein-coupon-modal-enter/);
   });
 });
 

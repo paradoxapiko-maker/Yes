@@ -160,10 +160,10 @@ function SubscribeRow({
         : MessageCircle;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-3 first:mt-0">
-      <div className="flex h-[40px] w-full max-w-[560px]">
+    <form onSubmit={onSubmit} noValidate className="mt-3 lg:mt-[20px] first:mt-0">
+      <div className="flex h-[36px] w-full max-w-[600px]">
         {withCountry && (
-          <div className="relative flex items-center w-[74px] sm:w-[84px] shrink-0 border border-r-0 border-[#d6d6d6] bg-white text-xs text-[#222222] transition-colors focus-within:border-[#111111]">
+          <div className="relative flex items-center w-[74px] sm:w-[80px] shrink-0 border border-r-0 border-[#e5e5e5] bg-white text-[12px] text-[#666666] rounded-none transition-colors focus-within:border-[#222222]">
             <select
               aria-label="Landskod"
               value={countryDialCode}
@@ -175,7 +175,7 @@ function SubscribeRow({
                   setFeedback("");
                 }
               }}
-              className="w-full h-full appearance-none bg-transparent pl-2 pr-5 text-[11.5px] sm:text-xs font-medium text-[#222222] outline-none cursor-pointer disabled:opacity-60"
+              className="w-full h-full appearance-none bg-transparent pl-2 pr-5 text-[12px] font-normal text-[#666666] outline-none cursor-pointer disabled:opacity-60"
             >
               {COUNTRY_CODES.map((c) => (
                 <option key={c.code} value={c.dialCode}>
@@ -190,7 +190,7 @@ function SubscribeRow({
             />
           </div>
         )}
-        <div className="relative flex min-w-0 flex-1 items-center border border-[#d6d6d6] bg-white transition-colors focus-within:border-[#111111]">
+        <div className="relative flex min-w-0 flex-1 items-center border border-[#cccccc] bg-white rounded-none transition-colors focus-within:border-[#222222]">
           <ChannelIcon
             className="pointer-events-none ml-2.5 sm:ml-3 w-[15px] h-[15px] shrink-0 text-[#888888]"
             strokeWidth={1.7}
@@ -212,19 +212,19 @@ function SubscribeRow({
             placeholder={placeholder}
             aria-label={placeholder}
             aria-invalid={isErrorState}
-            className="min-w-0 flex-1 h-full bg-transparent px-2 sm:px-2.5 text-[12.5px] text-[#222222] placeholder:text-[#999999] outline-none rounded-none disabled:bg-[#f7f7f7]"
+            className="min-w-0 flex-1 h-full bg-transparent px-2 sm:px-2.5 text-[12px] text-[#000000] placeholder:text-[#bbbbbb] outline-none rounded-none disabled:bg-[#f7f7f7]"
           />
         </div>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="shein-tap w-[108px] sm:w-[136px] shrink-0 h-full bg-[#111111] hover:bg-[#333333] disabled:opacity-60 disabled:cursor-not-allowed text-white text-[11.5px] sm:text-[12px] font-bold uppercase tracking-[0.07em] transition-colors cursor-pointer"
+          className="shein-tap w-[104px] sm:w-[144px] shrink-0 h-full bg-[#000000] hover:bg-[#333333] disabled:opacity-60 disabled:cursor-not-allowed border border-[#000000] text-white text-[12px] sm:text-[14px] font-bold leading-[1.15] normal-case tracking-normal rounded-none transition-colors cursor-pointer"
         >
           {isSubmitting ? t.newsletterSubmitting : t.subscribe}
         </button>
       </div>
       {isErrorState && feedback && (
-        <p role="alert" className="mt-1.5 text-[11.5px] text-[#d53333]">
+        <p role="alert" className="mt-1 text-[12px] text-[#d53333]">
           {feedback}
         </p>
       )}
@@ -232,7 +232,7 @@ function SubscribeRow({
         <p
           role="status"
           aria-live="polite"
-          className="mt-1.5 text-[11.5px] text-[#007d49]"
+          className="mt-1 text-[12px] text-[#007d49]"
         >
           {feedback}
         </p>
@@ -245,17 +245,19 @@ export default function FooterNewsletter() {
   const { t } = useLocale();
   return (
     <div>
-      <h3 className="mb-3 text-[11.5px] font-bold uppercase tracking-[0.09em] text-[#111111]">
+      <h3 className="pb-2.5 lg:py-[10px] text-[12px] font-bold uppercase leading-[1.15] text-[#222222]">
         {t.newsletterHeading}
       </h3>
-      {ROWS.map((row) => (
-        <SubscribeRow key={row.channel} {...row} />
-      ))}
-      <p className="mt-3.5 max-w-[560px] text-[11.5px] leading-[1.5] text-[#666666]">
+      <div>
+        {ROWS.map((row) => (
+          <SubscribeRow key={row.channel} {...row} />
+        ))}
+      </div>
+      <p className="mt-4 lg:mt-[30px] max-w-[600px] text-[12px] leading-[1.35] text-[#666666]">
         {t.newsletterDisclaimerPrefix}{" "}
         <Link
           href="/privacy"
-          className="text-[#111111] underline underline-offset-2 hover:opacity-75 transition-opacity"
+          className="text-[#2d68a8] hover:underline transition-colors"
         >
           {t.newsletterDisclaimerLink}
         </Link>

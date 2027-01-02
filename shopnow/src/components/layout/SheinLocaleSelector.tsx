@@ -216,7 +216,11 @@ export function DesktopSheinLocalePopover() {
 /**
  * Interactive Footer Region/Flag/Currency trigger with SHEIN modal picker.
  */
-export function FooterLocaleBadge() {
+export function FooterLocaleBadge({
+  variant = "pill",
+}: {
+  variant?: "pill" | "inline";
+} = {}) {
   const {
     language,
     currency,
@@ -227,19 +231,24 @@ export function FooterLocaleBadge() {
   } = useLocale();
   const [modalOpen, setModalOpen] = useState(false);
 
+  const triggerClassName =
+    variant === "inline"
+      ? "shein-tap inline-flex items-center gap-1.5 text-[12px] leading-[1.17] font-normal text-black/80 hover:text-[#000000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222] focus-visible:ring-offset-2 transition-colors cursor-pointer"
+      : "shein-tap inline-flex items-center gap-2 rounded-full border border-[#dcdcdc] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#222222] hover:border-[#111111] hover:text-[#000000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 transition-colors cursor-pointer";
+
   return (
     <>
       <button
         type="button"
         onClick={() => setModalOpen(true)}
-        className="shein-tap inline-flex items-center gap-2 rounded-full border border-[#dcdcdc] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#222222] hover:border-[#111111] hover:text-[#000000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 transition-colors cursor-pointer"
+        className={triggerClassName}
         aria-label={`${t.regionAndCurrency}: ${languageOption.countryName} (${currency})`}
       >
         <CountryFlag
           country={languageOption.countryCode}
           className="w-[18px] h-[12px]"
         />
-        <span>
+        <span className={variant === "inline" ? "underline" : undefined}>
           {languageOption.countryName} ({currency})
         </span>
         <ChevronDown

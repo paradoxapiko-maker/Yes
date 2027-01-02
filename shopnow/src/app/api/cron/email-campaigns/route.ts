@@ -2,10 +2,13 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import {
   runAbandonedCartAutomation,
-  runSixteenMinuteCouponAutomation,
+  runTwelveHourCouponAutomation,
   sendMarketingCampaign,
 } from "@/lib/emailMarketing";
-import { getCampaignIntervalMinutes } from "@/lib/marketingConfig";
+import {
+  getCampaignIntervalHours,
+  getCampaignIntervalMinutes,
+} from "@/lib/marketingConfig";
 import type { AutomatedEmailType } from "@/lib/emailTemplates";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +52,7 @@ async function handleCron(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const rawType = request.nextUrl.searchParams.get("type") ?? "coupon_16m";
+  const rawType = request.nextUrl.searchParams.get("type") ?? "coupon_12h";
 
   try {
     if (rawType === "abandoned_cart") {
@@ -66,14 +69,15 @@ async function handleCron(request: NextRequest) {
     }
 
     if (
+      rawType === "coupon_12h" ||
       rawType === "coupon_16m" ||
       rawType === "coupon_16h" ||
       rawType === "coupon_campaign"
     ) {
       const force = request.nextUrl.searchParams.get("force") === "1";
       const [result, abandonedCart] = await Promise.all([
-        runSixteenMinuteCouponAutomation({
-          createdBy: "cron_16m",
+        runTwelveHourCouponAutomation({
+          createdBy: "cron_12h",
           force,
         }),
         runAbandonedCartAutomation({
@@ -83,7 +87,8 @@ async function handleCron(request: NextRequest) {
       ]);
       return NextResponse.json({
         success: true,
-        type: "coupon_16m",
+        type: "coupon_12h",
+        intervalHours: getCampaignIntervalHours(),
         intervalMinutes: getCampaignIntervalMinutes(),
         ...result,
         abandonedCart,

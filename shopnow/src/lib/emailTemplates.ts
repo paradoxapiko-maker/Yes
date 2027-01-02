@@ -447,7 +447,7 @@ function renderCouponTicketHtml(
   const label = coupon.campaignLabel?.trim() || "TIDSBEGRÄNSAD KUPONG";
   const categoryLabel = coupon.categoryLabel?.trim();
   const isAccent = coupon.discountPercent >= 20;
-  const badgeColor = isAccent ? "#fa6338" : "#111111";
+  const badgeColor = isAccent ? "#F93A00" : "#111111";
 
   const altText = `${coupon.discountPercent} % RABATT hos Noweste · Rabattkod: ${coupon.code}${expiryText ? ` · Gäller t.o.m. ${expiryText}` : ""}`;
   const countdownAlt = expiryText
@@ -473,12 +473,12 @@ function renderCouponTicketHtml(
   }
 
   return `
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:14px 0 20px 0;border:1px solid #e2e2e2;background-color:#ffffff;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:14px 0 20px 0;border:1px solid #FED0C2;background-color:#FFF5F2;">
       ${
         countdownGifUrl
           ? `<!-- Live Animated GIF Countdown (falls back cleanly to static expiry text) -->
       <tr>
-        <td style="padding:0;background-color:#f7f7f7;border-bottom:1px solid #e6e6e6;text-align:center;">
+        <td style="padding:0;background-color:#FFF8F4;border-bottom:1px solid #FED0C2;text-align:center;">
           <a href="${escapeHtml(offerClickUrl)}" style="display:block;text-decoration:none;">
             <img src="${escapeHtml(countdownGifUrl)}" alt="${escapeHtml(countdownAlt)}" width="546" style="display:block;width:100%;max-width:546px;height:auto;margin:0 auto;border:0;" />
           </a>
@@ -496,23 +496,23 @@ function renderCouponTicketHtml(
       </tr>
       <!-- Structured Static Fallback Details, Code & Direct Actions -->
       <tr>
-        <td style="padding:14px 16px;background-color:#ffffff;border-top:1px solid #ececec;">
+        <td style="padding:14px 16px;background-color:#FFF5F2;border-top:1px solid #FED0C2;">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
             <tr>
               <td class="nw-stack" valign="middle" style="padding:2px 10px 4px 0;text-align:left;">
-                <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#767676;">
+                <div style="font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:#A63E00;">
                   ${escapeHtml(categoryLabel ? `${categoryLabel} · ${label}` : label)}
                 </div>
                 <div style="margin-top:6px;font-size:13px;font-weight:800;color:#111111;">
-                  <span style="display:inline-block;background-color:${badgeColor};color:#ffffff;padding:3px 8px;font-size:11.5px;font-weight:800;letter-spacing:0.6px;margin-right:6px;">${coupon.discountPercent} % RABATT</span>
-                  <span style="display:inline-block;white-space:nowrap;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;font-weight:700;letter-spacing:1.2px;background-color:#fafafa;border:1px dashed #222222;padding:2px 8px;color:#111111;">${escapeHtml(coupon.code)}</span>
+                  <span style="display:inline-block;background-color:${badgeColor};color:#ffffff;padding:3px 8px;font-size:11.5px;font-weight:800;letter-spacing:0.5px;margin-right:6px;">${coupon.discountPercent} % RABATT</span>
+                  <span style="display:inline-block;white-space:nowrap;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;font-weight:700;letter-spacing:1.2px;background-color:#ffffff;border:1px dashed #222222;padding:2px 8px;color:#111111;">${escapeHtml(coupon.code)}</span>
                 </div>
                 <div style="margin-top:6px;font-size:11px;line-height:17px;color:#666666;">
                   ${escapeHtml(termsParts.join(" · "))}
                 </div>
               </td>
               <td class="nw-stack" valign="middle" align="right" style="padding:6px 0 2px 0;white-space:nowrap;">
-                <a href="${escapeHtml(offerClickUrl)}" class="nw-btn" style="display:inline-block;background-color:#111111;color:#ffffff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;padding:11px 18px;">
+                <a href="${escapeHtml(offerClickUrl)}" class="nw-btn" style="display:inline-block;background-color:#000000;color:#ffffff;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:11px 22px;border-radius:48px;">
                   Aktivera kupong
                 </a>
                 <div style="margin-top:6px;text-align:right;">

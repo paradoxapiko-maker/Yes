@@ -15,29 +15,48 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Fetch reviews with user info
-    const result = await db.execute({
-      sql: `
-        SELECT r.*, u.name as user_name, u.email as user_email
-        FROM reviews r
-        LEFT JOIN users u ON r.user_id = u.id
-        WHERE r.product_id = ?
-        ORDER BY r.created_at DESC
-      `,
-      args: [productId],
-    });
+    // Fetch reviews with user info and all associated images in a single batch
+    // round-trip instead of running an N+1 query per review.
+    const [result, imgResult] = await db.batch(
+      [
+        {
+          sql: `
+            SELECT r.*, u.name as user_name, u.email as user_email
+            FROM reviews r
+            LEFT JOIN users u ON r.user_id = u.id
+            WHERE r.product_id = ?
+            ORDER BY r.created_at DESC
+          `,
+          args: [productId],
+        },
+        {
+          sql: `
+            SELECT ri.*
+            FROM review_images ri
+            INNER JOIN reviews r ON ri.review_id = r.id
+            WHERE r.product_id = ?
+          `,
+          args: [productId],
+        },
+      ],
+      "read"
+    );
 
-    const reviews: Review[] = [];
+    const imagesByReviewId = new Map<string, Record<string, unknown>[]>();
+    for (const imgRow of imgResult.rows) {
+      const reviewId = String(imgRow.review_id);
+      const list = imagesByReviewId.get(reviewId);
+      if (list) {
+        list.push(imgRow as Record<string, unknown>);
+      } else {
+        imagesByReviewId.set(reviewId, [imgRow as Record<string, unknown>]);
+      }
+    }
 
-    for (const row of result.rows) {
-      // Fetch images for each review
-      const imgResult = await db.execute({
-        sql: `SELECT * FROM review_images WHERE review_id = ?`,
-        args: [row.id as string],
-      });
-
-      reviews.push({
-        id: row.id as string,
+    const reviews: Review[] = result.rows.map((row) => {
+      const id = row.id as string;
+      return {
+        id,
         product_id: row.product_id as string,
         user_id: row.user_id as string,
         rating: row.rating as number,
@@ -52,11 +71,21 @@ export async function GET(request: NextRequest) {
           name: row.user_name as string | null,
           email: row.user_email as string,
         },
-        images: imgResult.rows as any[],
-      });
-    }
+        images: (imagesByReviewId.get(id) ?? []).map((img) => ({
+          id: img.id as string,
+          review_id: img.review_id as string,
+          url: img.url as string,
+          created_at: img.created_at as string,
+        })),
+      };
+    });
 
-    return NextResponse.json(reviews);
+    return NextResponse.json(reviews, {
+      headers: {
+        "Cache-Control":
+          "public, max-age=30, s-maxage=60, stale-while-revalidate=120",
+      },
+    });
   } catch (error) {
     console.error("Error fetching reviews:", error);
     return NextResponse.json(

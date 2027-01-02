@@ -123,7 +123,7 @@ export function getDefaultWelcomeCouponTier(): number | null {
 
 /**
  * Intervall i minuter mellan efterföljande automatiserade kampanjutskick.
- * Standard: 16 minuter (för testning och flexibel konfiguration).
+ * Standard: 720 minuter (12 timmar) enligt Nowestes automatiserade 12-timmarsschema.
  * Konfigurerbar via EMAIL_CAMPAIGN_INTERVAL_MINUTES.
  *
  * Inputs: none.
@@ -131,10 +131,21 @@ export function getDefaultWelcomeCouponTier(): number | null {
  * Failure modes: never throws.
  */
 export function getCampaignIntervalMinutes(): number {
-  return parsePositiveIntEnv("EMAIL_CAMPAIGN_INTERVAL_MINUTES", 16, {
+  return parsePositiveIntEnv("EMAIL_CAMPAIGN_INTERVAL_MINUTES", 720, {
     min: 1,
     max: 43200, // max 30 dagar
   });
+}
+
+/**
+ * Returnerar konfigurerat kampanjintervall i timmar (standard: 12 timmar).
+ *
+ * Inputs: none.
+ * Output: number (hours).
+ * Failure modes: never throws.
+ */
+export function getCampaignIntervalHours(): number {
+  return getCampaignIntervalMinutes() / 60;
 }
 
 /**
@@ -241,6 +252,7 @@ export function getMarketingConfigSummary() {
     welcomeDelayMinutes: getWelcomeDelayMinutes(),
     welcomeCouponTier: getDefaultWelcomeCouponTier(),
     campaignIntervalMinutes: getCampaignIntervalMinutes(),
+    campaignIntervalHours: getCampaignIntervalHours(),
     maxMarketingPerCustomerPerDay: getMaxMarketingPerCustomerPerDay(),
     dailyGlobalMarketingCap: getDailyGlobalMarketingCap(),
     abandonedCartDelayMinutes: getAbandonedCartDelayMinutes(),

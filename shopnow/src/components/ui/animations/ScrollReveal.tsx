@@ -43,7 +43,7 @@ export default function ScrollReveal({
           }
         }
       },
-      { rootMargin: "0px 0px -32px 0px", threshold: 0.05 }
+      { rootMargin: "120px 0px 80px 0px", threshold: 0.01 }
     );
 
     observer.observe(el);

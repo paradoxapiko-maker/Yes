@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -64,7 +65,7 @@ interface ScrollState {
   canNext: boolean;
 }
 
-function CircleItem({ tile }: { tile: CategoryTile }) {
+const CircleItem = memo(function CircleItem({ tile }: { tile: CategoryTile }) {
   const { translateCategory } = useLocale();
   const FallbackIcon = (tile.icon && ICON_MAP[tile.icon]) || ShoppingBag;
   const label = translateCategory(tile.name);
@@ -85,6 +86,8 @@ function CircleItem({ tile }: { tile: CategoryTile }) {
               src={tile.image}
               alt=""
               fill
+              loading="lazy"
+              decoding="async"
               sizes="(max-width: 640px) 64px, (max-width: 1024px) 84px, 108px"
               className="object-cover"
               draggable={false}
@@ -108,7 +111,7 @@ function CircleItem({ tile }: { tile: CategoryTile }) {
       </span>
     </Link>
   );
-}
+});
 
 function ArrowButton({
   direction,

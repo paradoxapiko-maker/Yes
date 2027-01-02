@@ -738,9 +738,69 @@ export async function getDoxaProducts(
   }
 }
 
+async function fetchDoxaProductBySlugRaw(
+  client: Client,
+  slug: string
+): Promise<Product | null> {
+  // Fast path: resolve primary key id from cached list map so SQLite uses
+  // O(1) PRIMARY KEY lookup instead of full-table scanning unindexed `slug`.
+  const cachedId = globalForDoxa.__doxaListCache?.slugToId.get(slug);
+  if (cachedId) {
+    const byCachedId = await client.execute({
+      sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
+      args: [cachedId],
+    });
+    if (byCachedId.rows.length > 0) {
+      const mapped = mapDoxaRowToProduct(byCachedId.rows[0], true);
+      if (mapped.slug === slug) {
+        return mapped;
+      }
+    }
+  }
+
+  // Fallback for slug ending in -<id> (also O(1) PK lookup before full scan)
+  const idMatch = slug.match(/-(\d+)$/);
+  if (idMatch) {
+    const parsedId = Number.parseInt(idMatch[1], 10);
+    if (parsedId !== cachedId) {
+      const byId = await client.execute({
+        sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
+        args: [parsedId],
+      });
+      if (byId.rows.length > 0) {
+        const mapped = mapDoxaRowToProduct(byId.rows[0], true);
+        if (mapped.slug === slug) {
+          return mapped;
+        }
+      }
+    }
+  }
+
+  const direct = await client.execute({
+    sql: `SELECT * FROM products WHERE slug = ? LIMIT 1`,
+    args: [slug],
+  });
+
+  if (direct.rows.length > 0) {
+    return mapDoxaRowToProduct(direct.rows[0], true);
+  }
+
+  return null;
+}
+
+const getCachedDoxaProductBySlug = unstable_cache(
+  async (slug: string): Promise<Product | null> => {
+    const client = getDoxaClient();
+    if (!client || !slug) return null;
+    return fetchDoxaProductBySlugRaw(client, slug);
+  },
+  ["doxa-product-detail-v1"],
+  { revalidate: 300, tags: ["catalog", "doxa-products"] }
+);
+
 /**
  * Fetches a single product by slug from the Doxa (Eprolo) Turso database in
- * read-only mode, including all color/size variants.
+ * read-only mode, including all color/size variants, backed by Next.js Data Cache.
  *
  * Inputs: `slug` (URL slug of the product).
  * Output: mapped `Product` or `null` if not found.
@@ -753,52 +813,13 @@ export async function getDoxaProductBySlug(
   if (!client || !slug) return null;
 
   try {
-    // Fast path: resolve primary key id from cached list map so SQLite uses
-    // O(1) PRIMARY KEY lookup instead of full-table scanning unindexed `slug`.
-    const cachedId = globalForDoxa.__doxaListCache?.slugToId.get(slug);
-    if (cachedId) {
-      const byCachedId = await client.execute({
-        sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
-        args: [cachedId],
-      });
-      if (byCachedId.rows.length > 0) {
-        const mapped = mapDoxaRowToProduct(byCachedId.rows[0], true);
-        if (mapped.slug === slug) {
-          return mapped;
-        }
-      }
+    return await getCachedDoxaProductBySlug(slug);
+  } catch {
+    try {
+      return await fetchDoxaProductBySlugRaw(client, slug);
+    } catch (error) {
+      console.error("Error fetching product by slug from Doxa database:", error);
+      return null;
     }
-
-    // Fallback for slug ending in -<id> (also O(1) PK lookup before full scan)
-    const idMatch = slug.match(/-(\d+)$/);
-    if (idMatch) {
-      const parsedId = Number.parseInt(idMatch[1], 10);
-      if (parsedId !== cachedId) {
-        const byId = await client.execute({
-          sql: `SELECT * FROM products WHERE id = ? LIMIT 1`,
-          args: [parsedId],
-        });
-        if (byId.rows.length > 0) {
-          const mapped = mapDoxaRowToProduct(byId.rows[0], true);
-          if (mapped.slug === slug) {
-            return mapped;
-          }
-        }
-      }
-    }
-
-    const direct = await client.execute({
-      sql: `SELECT * FROM products WHERE slug = ? LIMIT 1`,
-      args: [slug],
-    });
-
-    if (direct.rows.length > 0) {
-      return mapDoxaRowToProduct(direct.rows[0], true);
-    }
-
-    return null;
-  } catch (error) {
-    console.error("Error fetching product by slug from Doxa database:", error);
-    return null;
   }
 }

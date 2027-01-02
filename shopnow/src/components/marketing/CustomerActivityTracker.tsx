@@ -3,13 +3,14 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCartStore } from "@/store/cartStore";
+import { getClientAuthStatus } from "@/lib/clientAuth";
 
 /**
  * Lättviktig, icke-påträngande aktivitetsspårare som registrerar besökta kategorier,
  * produktvisningar och varukorgsändringar via `/api/activity/track`.
  *
- * Servern ignorerar anonyma besökare utan inloggat konto (GDPR-dataminimering)
- * och alla nätverksfel fångas tyst så att butiksupplevelsen aldrig påverkas.
+ * Kontrollerar delad klient-auth-cache innan nätverksanrop så att anonyma besökare
+ * slipper onödiga POST-förfrågningar (GDPR-dataminimering + snabbare navigering).
  */
 export default function CustomerActivityTracker() {
   const pathname = usePathname();
@@ -43,12 +44,20 @@ export default function CustomerActivityTracker() {
 
     if (!payload) return;
 
-    void fetch("/api/activity/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch(() => {});
+    let cancelled = false;
+    void getClientAuthStatus().then((isAuthenticated) => {
+      if (cancelled || !isAuthenticated || !payload) return;
+      void fetch("/api/activity/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {});
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [pathname, searchParams]);
 
   useEffect(() => {
@@ -59,30 +68,37 @@ export default function CustomerActivityTracker() {
     if (cartKey === lastCartKeyRef.current) return;
     lastCartKeyRef.current = cartKey;
 
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      const payload =
-        items.length === 0
-          ? { action: "cart_clear" }
-          : {
-              action: "cart_snapshot",
-              items: items.slice(0, 12).map((item) => ({
-                product_id: item.product_id,
-                name: item.name,
-                price: item.price,
-                image: item.image,
-                quantity: item.quantity,
-              })),
-            };
+      void getClientAuthStatus().then((isAuthenticated) => {
+        if (cancelled || !isAuthenticated) return;
+        const payload =
+          items.length === 0
+            ? { action: "cart_clear" }
+            : {
+                action: "cart_snapshot",
+                items: items.slice(0, 12).map((item) => ({
+                  product_id: item.product_id,
+                  name: item.name,
+                  price: item.price,
+                  image: item.image,
+                  quantity: item.quantity,
+                })),
+              };
 
-      void fetch("/api/activity/track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        keepalive: true,
-      }).catch(() => {});
+        void fetch("/api/activity/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          keepalive: true,
+        }).catch(() => {});
+      });
     }, 1500);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [items]);
 
   return null;

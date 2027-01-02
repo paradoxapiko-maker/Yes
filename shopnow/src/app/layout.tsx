@@ -8,8 +8,7 @@ import { LocaleSync } from "@/components/layout/SheinLocaleSelector";
 import NavigationProgress from "@/components/ui/animations/NavigationProgress";
 import SheinAiSupportLauncher from "@/components/support/SheinAiSupportLauncher";
 import CouponUrlSync from "@/components/cart/CouponUrlSync";
-import CustomerActivityTracker from "@/components/marketing/CustomerActivityTracker";
-import PostConfirmationOffersExperience from "@/components/marketing/PostConfirmationOffersExperience";
+import LazyMarketingWidgets from "@/components/layout/LazyMarketingWidgets";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -55,17 +54,26 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link rel="dns-prefetch" href="https://m.media-amazon.com" />
+        <link
+          rel="preconnect"
+          href="https://ae01.alicdn.com"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://ae01.alicdn.com" />
+        <link
+          rel="preconnect"
+          href="https://res.cloudinary.com"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
       </head>
       <body className="min-h-full flex flex-col">
         <LocaleSync />
         <Suspense fallback={null}>
           <NavigationProgress />
           <CouponUrlSync />
-          <CustomerActivityTracker />
         </Suspense>
-        <Suspense fallback={null}>
-          <PostConfirmationOffersExperience />
-        </Suspense>
+        <LazyMarketingWidgets />
         <Navbar />
         <div className="flex-1">{children}</div>
         <FooterWrapper />

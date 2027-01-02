@@ -3,11 +3,13 @@
 import { memo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 import { HeartAddIcon, SheinAddToCartIcon } from "@/components/ui/CustomIcons";
 import type { Product } from "@/types";
 import { useCartStore } from "@/store/cartStore";
 import { useLocale } from "@/store/localeStore";
+import { prefetchRouteOnce } from "@/lib/productPrefetch";
 import MobileSheinTrendsPill from "./MobileSheinTrendsPill";
 import {
   getDesktopBadgeClassName,
@@ -22,12 +24,14 @@ interface ProductCardProps {
 }
 
 function ProductCardInner({ product, section = "default" }: ProductCardProps) {
+  const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const { formatPrice, formatPriceParts, t } = useLocale();
   const [added, setAdded] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
   const [hoveredVariant, setHoveredVariant] = useState<string | null>(null);
+  const productHref = `/products/${product.slug}`;
 
   const currentProduct = hoveredVariant
     ? product.variants?.find((v) => v.id === hoveredVariant) || product
@@ -81,7 +85,11 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
   return (
     <article
       className="product-card-cv shein-card-hover group flex flex-col bg-white md:bg-transparent md:p-0 rounded-[6px] md:rounded-none overflow-hidden md:overflow-visible"
-      onMouseEnter={() => setIsHovered(true)}
+      onMouseEnter={() => {
+        setIsHovered(true);
+        prefetchRouteOnce(router, productHref);
+      }}
+      onTouchStart={() => prefetchRouteOnce(router, productHref)}
       onMouseLeave={() => {
         setIsHovered(false);
         setHoveredVariant(null);
@@ -89,7 +97,8 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
     >
       {/* 3:4 portrait image container (SHEIN flat style) */}
       <Link
-        href={`/products/${product.slug}`}
+        href={productHref}
+        prefetch={false}
         className="block relative overflow-hidden bg-[#f6f6f6] aspect-[3/4] rounded-none"
       >
         <Image
@@ -212,7 +221,8 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
         )}
 
         <Link
-          href={`/products/${product.slug}`}
+          href={productHref}
+          prefetch={false}
           className="flex items-center gap-1 text-[12.5px] md:text-[13px] leading-[17px] md:leading-[19px] font-normal text-[#222222] group-hover:text-[#000000] hover:underline truncate"
         >
           {desktopBadge && (
@@ -238,7 +248,8 @@ function ProductCardInner({ product, section = "default" }: ProductCardProps) {
         {/* Price + rounded-full cart+ pill button */}
         <div className="flex items-center justify-between gap-1.5 md:gap-2 mt-1 md:mt-1">
           <Link
-            href={`/products/${product.slug}`}
+            href={productHref}
+            prefetch={false}
             className="flex items-baseline flex-wrap gap-x-1.5 min-w-0"
           >
             <span

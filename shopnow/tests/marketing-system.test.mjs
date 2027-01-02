@@ -215,6 +215,7 @@ describe("Coupon category/product restrictions & duplicate guard", () => {
     assert.doesNotMatch(layoutSource, /PromotionalInteractiveSuite/);
     assert.match(layoutSource, /CouponUrlSync/);
     assert.match(layoutSource, /PostConfirmationOffersExperience/);
+    assert.match(layoutSource, /SheinCouponPopupSystem/);
 
     const postConfirmSource = fs.readFileSync(
       path.resolve(SRC_ROOT, "components/marketing/PostConfirmationOffersExperience.tsx"),
@@ -241,6 +242,35 @@ describe("Coupon category/product restrictions & duplicate guard", () => {
     assert.match(launcherSource, /MessageCircle/);
     assert.match(launcherSource, /bg-\[#10b981\]/);
     assert.match(launcherSource, /Kundtjänst/);
+  });
+
+  it("uses only established lucide-react icons (no custom/AI-generated SVGs) on the customer service page and support widget", () => {
+    const contactSource = fs.readFileSync(
+      path.resolve(SRC_ROOT, "app/(shop)/contact/ContactClient.tsx"),
+      "utf8"
+    );
+    assert.doesNotMatch(contactSource, /CustomIcons/);
+    assert.doesNotMatch(contactSource, /<svg\b/i);
+    for (const iconName of [
+      "Headphones",
+      "Package",
+      "RotateCcw",
+      "Truck",
+      "User",
+      "HelpCircle",
+    ]) {
+      assert.ok(
+        contactSource.includes(iconName),
+        `Expected established icon ${iconName} in ContactClient.tsx`
+      );
+    }
+
+    const widgetSource = fs.readFileSync(
+      path.resolve(SRC_ROOT, "components/support/SheinAiSupportWidget.tsx"),
+      "utf8"
+    );
+    assert.doesNotMatch(widgetSource, /SheinAiBotIcon/);
+    assert.doesNotMatch(widgetSource, /<svg\b/i);
   });
 });
 
@@ -482,7 +512,8 @@ describe("Environment-driven marketing configuration & Brevo contact sync", () =
       delete process.env.EMAIL_AUTOMATION_ENABLED;
 
       assert.equal(marketingConfig.getWelcomeDelayMinutes(), 0);
-      assert.equal(marketingConfig.getCampaignIntervalMinutes(), 16);
+      assert.equal(marketingConfig.getCampaignIntervalMinutes(), 720);
+      assert.equal(marketingConfig.getCampaignIntervalHours(), 12);
       assert.equal(marketingConfig.getMaxMarketingPerCustomerPerDay(), 3);
       assert.equal(marketingConfig.isMarketingAutomationEnabled(), true);
 

@@ -5,19 +5,17 @@ import Link from "next/link";
 import {
   CheckCircle2,
   ChevronRight,
+  Headphones,
+  HelpCircle,
   Mail,
   MessageSquare,
+  Package,
+  RotateCcw,
   Search,
   Send,
+  Truck,
+  User,
 } from "lucide-react";
-import {
-  ChatQuestionIcon,
-  CustomerServiceIcon,
-  DeliveryReturnIcon,
-  DeliveryTruckIcon,
-  ShoppingCartOrderIcon,
-  UserAccountIcon,
-} from "@/components/ui/CustomIcons";
 
 interface FaqItem {
   q: string;
@@ -35,31 +33,31 @@ const SELF_SERVICE_ITEMS = [
     label: "Spåra beställning",
     description: "Se aktuell order- och leveransstatus",
     href: "/orders",
-    icon: ShoppingCartOrderIcon,
+    icon: Package,
   },
   {
     label: "Retur & reklamation",
     description: "30 dagars öppet köp & reklamation",
     href: "/returns",
-    icon: DeliveryReturnIcon,
+    icon: RotateCcw,
   },
   {
     label: "Fraktinformation",
     description: "Leveranstider & fraktkostnader",
     href: "/shipping",
-    icon: DeliveryTruckIcon,
+    icon: Truck,
   },
   {
     label: "Mitt konto",
     description: "Hantera uppgifter & orderhistorik",
     href: "/konto",
-    icon: UserAccountIcon,
+    icon: User,
   },
   {
     label: "Vanliga frågor",
     description: "Hela Nowestes kunskapsbank",
     href: "/faq",
-    icon: ChatQuestionIcon,
+    icon: HelpCircle,
   },
 ];
 
@@ -247,19 +245,23 @@ export default function ContactClient() {
       {/* Main Help-Center Hub (SHEIN contact-us.html structure) */}
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         {/* Page Heading */}
-        <header className="bg-white border border-[#e5e5e5] px-6 py-7 sm:px-8">
+        <header className="bg-white border border-[#e8e8e8] px-6 py-7 sm:px-8">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 shrink-0 bg-[#f6f6f6] flex items-center justify-center text-[#222222]">
-              <CustomerServiceIcon className="h-6 w-6" />
+            <div className="w-12 h-12 shrink-0 rounded-full bg-[#f5f5f5] border border-[#e8e8e8] flex items-center justify-center text-[#111111]">
+              <Headphones
+                className="h-[22px] w-[22px]"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#666666] mb-1.5">
-                Noweste KUNDSERVICE
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#666666] mb-1.5">
+                Noweste Kundservice
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#222222]">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
                 Kontakta oss &amp; Kundsupport
               </h1>
-              <p className="mt-2 text-sm text-[#666666] max-w-[680px]">
+              <p className="mt-2 text-sm text-[#555555] max-w-[680px] leading-relaxed">
                 Hitta snabba svar via vår självbetjäning och vanliga frågor, eller
                 skicka ett meddelande direkt till vår kundservice.
               </p>
@@ -268,8 +270,8 @@ export default function ContactClient() {
         </header>
 
         {/* Card 1: Self-Service 5-Column Grid (SHEIN Självbetjäning) */}
-        <section className="bg-white border border-[#e5e5e5] p-6 sm:p-8">
-          <h2 className="text-base sm:text-lg font-bold text-[#222222] mb-5">
+        <section className="bg-white border border-[#e8e8e8] p-6 sm:p-8">
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111111] mb-5">
             Självbetjäning
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -279,12 +281,16 @@ export default function ContactClient() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="group border border-[#e5e5e5] bg-white p-4 text-center hover:border-[#222222] transition-colors flex flex-col items-center"
+                  className="shein-tap group border border-[#e8e8e8] bg-white p-4 sm:p-5 text-center hover:border-[#111111] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] transition-colors flex flex-col items-center"
                 >
-                  <div className="w-11 h-11 bg-[#f6f6f6] flex items-center justify-center mb-3 group-hover:bg-[#222222] group-hover:text-white transition-colors">
-                    <Icon className="h-5 w-5" strokeWidth={1.75} />
+                  <div className="w-11 h-11 rounded-full bg-[#f5f5f5] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition-colors duration-200">
+                    <Icon
+                      className="h-[19px] w-[19px]"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
                   </div>
-                  <span className="text-xs sm:text-sm font-bold text-[#222222]">
+                  <span className="text-xs sm:text-sm font-bold text-[#111111]">
                     {item.label}
                   </span>
                   <span className="text-[11px] text-[#666666] mt-1 leading-snug">

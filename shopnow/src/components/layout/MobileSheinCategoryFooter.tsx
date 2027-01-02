@@ -7,10 +7,6 @@ import {
   ChevronDown,
   CircleDollarSign,
   Globe,
-  Headphones,
-  RotateCcw,
-  ShieldCheck,
-  Truck,
 } from "lucide-react";
 import FooterNewsletter from "@/components/layout/FooterNewsletter";
 import FooterSocialIcons from "@/components/layout/FooterSocialIcons";
@@ -47,20 +43,8 @@ const DIRECT_FOOTER_LINKS: Array<{ labelKey: keyof UIStrings; href: string }> = 
   { labelKey: "termsOfUse", href: "/terms" },
 ];
 
-const MOBILE_TRUST_ITEMS: Array<{
-  labelKey: keyof UIStrings;
-  href: string;
-  Icon: typeof Truck;
-}> = [
-  { labelKey: "shippingInfo", href: "/shipping", Icon: Truck },
-  { labelKey: "returnsAndClaims", href: "/returns", Icon: RotateCcw },
-  { labelKey: "dataProtected", href: "/privacy", Icon: ShieldCheck },
-  { labelKey: "customerService", href: "/contact", Icon: Headphones },
-];
-
 /**
  * Mobilfooter i SHEIN-inspirerad kategorimenystil:
- * - Service- och trygghetsikoner med direkta länkar
  * - Valuta & Språk med skarpa SVG-flaggor och interaktiva listor
  * - Fällbar "Noweste Info"-sektion + fullständiga support-, konto- & policylänkar
  * - Nyhetsbrev, etablerade sociala SVG-ikoner och varumärkesrad längst ned
@@ -94,35 +78,6 @@ export default function MobileSheinCategoryFooter({
     >
       {/* 8px sektionsavdelare mellan kategorilista och footer */}
       <div className="h-[8px] bg-[#f4f4f4]" aria-hidden="true" />
-
-      {/* Snabblänkar med enhetliga Lucide-ikoner */}
-      <ul className="grid grid-cols-2 border-b border-[#efefef] bg-[#fcfcfc]">
-        {MOBILE_TRUST_ITEMS.map(({ labelKey, href, Icon }, idx) => (
-          <li
-            key={href + labelKey}
-            className={`${idx % 2 === 0 ? "border-r border-[#efefef]" : ""} ${
-              idx < 2 ? "border-b border-[#efefef]" : ""
-            }`}
-          >
-            <Link
-              href={href}
-              onClick={onLinkClick}
-              className="flex items-center gap-2.5 px-3.5 py-3 text-[#222222] active:bg-[#f2f2f2] transition-colors"
-            >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f2f2f2] text-[#111111]">
-                <Icon
-                  className="w-[14px] h-[14px]"
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-              </span>
-              <span className="text-[11.5px] font-semibold leading-tight truncate">
-                {t[labelKey]}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
 
       {/* Interaktiv Valuta- & Språkväljare med landsflaggor */}
       <div className="divide-y divide-[#f0f0f0] border-b border-[#ececec]">

@@ -1,4 +1,4 @@
-const POLL_INTERVAL_MS = 60 * 1000; // Kontrollera varje minut för exakt 16-minutersintervall
+const POLL_INTERVAL_MS = 5 * 60 * 1000; // Kontrollera var 5:e minut för exakt 12-timmarsintervall
 
 const globalForEmailScheduler = globalThis as typeof globalThis & {
   __nowesteCouponSchedulerStarted?: boolean;
@@ -7,11 +7,11 @@ const globalForEmailScheduler = globalThis as typeof globalThis & {
 
 /**
  * Next.js server-side instrumentation hook.
- * Startar en lättviktig bakgrundsschemaläggare i Node.js-runtime som var 60:e sekund
- * kontrollerar om någon samtyckt kund ska få nya erbjudanden & rabattkuponger (var 16:e minut)
- * eller fångar upp ev. missade registrerings-/välkomstmejl.
+ * Startar en lättviktig bakgrundsschemaläggare i Node.js-runtime som var 5:e minut
+ * kontrollerar om någon samtyckt kund ska få nya erbjudanden och rabattkuponger
+ * (automatiskt var 12:e timme) samt fångar upp missade välkomstmejl och övergivna varukorgar.
  *
- * Dubbla utskick förhindras av atomisk databasreservation och 16-minuters spärr.
+ * Dubbla utskick förhindras av atomisk databasreservation och 12-timmars spärr.
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -25,14 +25,18 @@ export async function register(): Promise<void> {
     if (globalForEmailScheduler.__nowesteCouponSchedulerRunning) return;
     globalForEmailScheduler.__nowesteCouponSchedulerRunning = true;
     try {
-      const { runSixteenMinuteCouponAutomation } = await import(
-        "@/lib/emailMarketing"
-      );
-      await runSixteenMinuteCouponAutomation({
-        createdBy: "auto_16m_scheduler",
+      const {
+        runTwelveHourCouponAutomation,
+        runAbandonedCartAutomation,
+      } = await import("@/lib/emailMarketing");
+      await runTwelveHourCouponAutomation({
+        createdBy: "auto_12h_scheduler",
       });
+      await runAbandonedCartAutomation({
+        createdBy: "auto_abandoned_cart_scheduler",
+      }).catch(() => {});
     } catch (err) {
-      console.error("[EmailScheduler] 16-minutersutskick misslyckades:", err);
+      console.error("[EmailScheduler] 12-timmarsutskick misslyckades:", err);
     } finally {
       globalForEmailScheduler.__nowesteCouponSchedulerRunning = false;
     }
@@ -40,7 +44,7 @@ export async function register(): Promise<void> {
 
   const initialTimer = setTimeout(() => {
     void tick();
-  }, 10 * 1000);
+  }, 15 * 1000);
 
   if (typeof initialTimer.unref === "function") {
     initialTimer.unref();

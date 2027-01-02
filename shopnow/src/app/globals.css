@@ -817,6 +817,22 @@ body {
   }
 }
 
+/* Clean SHEIN coupon modal entrance (subtle scale + opacity, zero gimmicks) */
+@keyframes shein-coupon-modal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.shein-coupon-modal-enter {
+  animation: shein-coupon-modal-in 220ms var(--ease-shein) both;
+}
+
 /* 7. Accessibility: Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -829,6 +845,7 @@ body {
   .shein-drawer-enter,
   .shein-drawer-left,
   .shein-backdrop-enter,
+  .shein-coupon-modal-enter,
   .shein-skeleton,
   .nw-star-float-a,
   .nw-star-float-b,

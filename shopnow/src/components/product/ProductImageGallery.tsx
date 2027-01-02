@@ -40,13 +40,19 @@ export default function ProductImageGallery({
         ];
 
   // Reset selected image when images array changes (e.g. switching color variant)
-  const firstImageUrl = imageArray[0]?.url;
-  useEffect(() => {
+  const firstImageUrl = imageArray[0]?.url ?? "";
+  const resetKey = `${productSlug}|${firstImageUrl}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
     setSelectedIndex(0);
+  }
+
+  useEffect(() => {
     if (mobileTrackRef.current) {
       mobileTrackRef.current.scrollTo({ left: 0, behavior: "instant" as ScrollBehavior });
     }
-  }, [firstImageUrl, productSlug]);
+  }, [resetKey]);
 
   const safeIndex = Math.min(selectedIndex, imageArray.length - 1);
   const currentImage = imageArray[safeIndex];
@@ -119,6 +125,7 @@ export default function ProductImageGallery({
                 className="object-cover"
                 loading={index === 0 ? "eager" : "lazy"}
                 fetchPriority={index === 0 ? "high" : "auto"}
+                decoding="async"
                 sizes="100vw"
               />
             </div>
@@ -175,6 +182,7 @@ export default function ProductImageGallery({
                       alt={img.alt || `${productName} - miniatyr ${index + 1}`}
                       fill
                       loading="lazy"
+                      decoding="async"
                       className="object-cover"
                       sizes="58px"
                     />
@@ -197,6 +205,7 @@ export default function ProductImageGallery({
             className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             loading="eager"
             fetchPriority="high"
+            decoding="async"
             sizes="(max-width: 1024px) 60vw, 670px"
           />
 
@@ -286,6 +295,7 @@ export default function ProductImageGallery({
               src={currentImage.url}
               alt={currentImage.alt || productName}
               fill
+              decoding="async"
               className="object-contain"
               sizes="90vw"
             />

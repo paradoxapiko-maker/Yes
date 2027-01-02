@@ -16,7 +16,20 @@ const TURSO_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minuter (färsk)
 const TURSO_STALE_TTL_MS = 15 * 60 * 1000; // 15 minuter (stale-while-revalidate)
 const PRODUCTS_CACHE_TTL_MS = 60 * 1000; // 60 sekunder (färsk)
 const PRODUCTS_STALE_TTL_MS = 10 * 60 * 1000; // 10 minuter (stale-while-revalidate)
+const MAX_PRODUCTS_CACHE_ENTRIES = 120;
 const PRODUCT_DETAIL_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minuter
+
+const productSearchTextCache = new WeakMap<Product, string>();
+
+function getProductSearchText(product: Product): string {
+  const cached = productSearchTextCache.get(product);
+  if (cached !== undefined) return cached;
+  const text = `${product.name}\0${product.description ?? ""}\0${
+    product.category?.name ?? ""
+  }\0${product.sku ?? ""}`.toLowerCase();
+  productSearchTextCache.set(product, text);
+  return text;
+}
 
 interface TursoCatalogSnapshot {
   categories: Category[];
@@ -406,14 +419,10 @@ export async function getProductsServer(
         );
     }
 
-    // Server-side text search filter (matches product name, description, category name, or SKU)
+    // Server-side text search filter using cached lowercase search strings
     if (searchQuery) {
-      mergedProducts = mergedProducts.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchQuery) ||
-          (p.description?.toLowerCase().includes(searchQuery) ?? false) ||
-          (p.category?.name.toLowerCase().includes(searchQuery) ?? false) ||
-          (p.sku?.toLowerCase().includes(searchQuery) ?? false)
+      mergedProducts = mergedProducts.filter((p) =>
+        getProductSearchText(p).includes(searchQuery)
       );
     }
 
@@ -430,8 +439,12 @@ export async function getProductsServer(
       : mergedProducts;
 
     const doneAt = Date.now();
-    // Avoid bloating unbounded search caches with arbitrary user queries
+    // Avoid bloating unbounded caches with arbitrary search queries or filter permutations
     if (!searchQuery || cache.size < 64) {
+      if (cache.size >= MAX_PRODUCTS_CACHE_ENTRIES) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey !== undefined) cache.delete(oldestKey);
+      }
       cache.set(cacheKey, {
         data: finalProducts,
         expiresAt: doneAt + PRODUCTS_CACHE_TTL_MS,

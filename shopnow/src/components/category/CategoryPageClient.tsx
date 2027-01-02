@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpDown,
   Check,
@@ -20,6 +21,7 @@ import {
 import type { Category, Product } from "@/types";
 import { useCartStore } from "@/store/cartStore";
 import { useLocale } from "@/store/localeStore";
+import { prefetchRouteOnce } from "@/lib/productPrefetch";
 import type { UIStrings } from "@/lib/i18n";
 import { EXTRA_MAIN_CATEGORIES } from "@/lib/extraCategories";
 import {
@@ -172,12 +174,14 @@ const SheinProductCard = memo(function SheinProductCard({
   fallbackCategorySlug?: string | null;
   section?: ProductCardSection;
 }) {
+  const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const { formatPrice, formatPriceParts, t } = useLocale();
   const [added, setAdded] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
   const [hoveredVariant, setHoveredVariant] = useState<string | null>(null);
+  const productHref = `/products/${product.slug}`;
 
   const currentProduct = hoveredVariant
     ? product.variants?.find((v) => v.id === hoveredVariant) || product
@@ -229,7 +233,11 @@ const SheinProductCard = memo(function SheinProductCard({
   return (
     <article
       className="product-card-cv shein-card-hover group flex flex-col bg-white lg:bg-transparent p-0 rounded-[6px] lg:rounded-none overflow-hidden lg:overflow-visible"
-      onMouseEnter={() => setIsHovered(true)}
+      onMouseEnter={() => {
+        setIsHovered(true);
+        prefetchRouteOnce(router, productHref);
+      }}
+      onTouchStart={() => prefetchRouteOnce(router, productHref)}
       onMouseLeave={() => {
         setIsHovered(false);
         setHoveredVariant(null);
@@ -237,7 +245,8 @@ const SheinProductCard = memo(function SheinProductCard({
     >
       {/* 3:4 porträttbild (SHEIN mobil avrundad upptill via kortet + desktop skarpa hörn) */}
       <Link
-        href={`/products/${product.slug}`}
+        href={productHref}
+        prefetch={false}
         className="relative block w-full aspect-[3/4] overflow-hidden bg-[#f6f6f6] rounded-none"
       >
         <Image
@@ -354,7 +363,8 @@ const SheinProductCard = memo(function SheinProductCard({
         )}
 
         <Link
-          href={`/products/${product.slug}`}
+          href={productHref}
+          prefetch={false}
           className="flex items-center gap-1 text-[12.5px] lg:text-[13px] leading-[17px] lg:leading-[18px] text-[#222222] group-hover:text-[#000000] hover:underline truncate"
         >
           {desktopBadge && (
@@ -380,7 +390,8 @@ const SheinProductCard = memo(function SheinProductCard({
         {/* Mobil: ren SHEIN-prisrad | Desktop: SHEIN pris + original + -%-ram + varukorgspiller */}
         <div className="mt-[5px] lg:mt-1.5 flex items-center justify-between gap-1 lg:gap-2">
           <Link
-            href={`/products/${product.slug}`}
+            href={productHref}
+            prefetch={false}
             className="flex items-baseline flex-wrap gap-1.5 min-w-0"
           >
             <span
@@ -591,21 +602,23 @@ export default function CategoryPageClient({
       if (onlyFeatured && p.is_featured !== 1) return false;
 
       if (selectedSizes.length > 0) {
-        const productSizes = new Set<string>();
-        if (p.size) productSizes.add(p.size);
-        p.variants?.forEach((v) => {
-          if (v.size) productSizes.add(v.size);
-        });
-        if (!selectedSizes.some((s) => productSizes.has(s))) return false;
+        const sizeMatch =
+          (p.size !== null && selectedSizes.includes(p.size)) ||
+          Boolean(
+            p.variants?.some((v) => v.size !== null && selectedSizes.includes(v.size))
+          );
+        if (!sizeMatch) return false;
       }
 
       if (selectedColors.length > 0) {
-        const productColors = new Set<string>();
-        if (p.color) productColors.add(p.color);
-        p.variants?.forEach((v) => {
-          if (v.color) productColors.add(v.color);
-        });
-        if (!selectedColors.some((c) => productColors.has(c))) return false;
+        const colorMatch =
+          (p.color !== null && selectedColors.includes(p.color)) ||
+          Boolean(
+            p.variants?.some(
+              (v) => v.color !== null && selectedColors.includes(v.color)
+            )
+          );
+        if (!colorMatch) return false;
       }
 
       return true;
@@ -617,10 +630,7 @@ export default function CategoryPageClient({
         sorted.sort((a, b) => b.is_featured - a.is_featured);
         break;
       case "newest":
-        sorted.sort(
-          (a, b) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        );
+        sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
         break;
       case "price_asc":
         sorted.sort((a, b) => a.price - b.price);

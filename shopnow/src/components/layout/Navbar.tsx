@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -20,11 +21,16 @@ import {
 import HeaderCartIcon from "./HeaderCartIcon";
 import { useCartStore } from "@/store/cartStore";
 import { useLocale } from "@/store/localeStore";
+import { getCachedClientAuth, getClientAuthStatus } from "@/lib/clientAuth";
 import NowesteLogo from "./NowesteLogo";
 import DesktopSheinHeader from "./DesktopSheinHeader";
-import MobileCategoryDrawer from "./MobileCategoryDrawer";
 import MobileSheinBottomNav from "./MobileSheinBottomNav";
 import { SheinMobileSearchBar } from "@/components/search/SheinSearchBar";
+
+const LazyMobileCategoryDrawer = dynamic(
+  () => import("./MobileCategoryDrawer"),
+  { ssr: false }
+);
 import {
   CIRCLE_CATEGORIES,
   circleDefToCategory,
@@ -82,15 +88,13 @@ const FALLBACK_CATS: Category[] = [
   },
 ];
 
-/* ── Cached auth & categories so navigating never stalls on duplicate fetches ── */
-let cachedAuth: { value: boolean; fetchedAt: number } | null = null;
-const AUTH_CACHE_TTL_MS = 60_000;
+/* ── Cached categories so navigating never stalls on duplicate fetches ── */
 let cachedNavCategories: { data: Category[]; fetchedAt: number } | null = null;
 const NAV_CATEGORIES_CACHE_TTL_MS = 5 * 60_000;
 
 function useAccountNavigation() {
   const [authenticated, setAuthenticated] = useState<boolean>(
-    () => cachedAuth?.value ?? false
+    () => getCachedClientAuth() ?? false
   );
   const router = useRouter();
   const pathname = usePathname();
@@ -98,25 +102,10 @@ function useAccountNavigation() {
   useEffect(() => {
     const isAuthRoute =
       pathname.startsWith("/auth") || pathname.startsWith("/konto");
-    if (
-      !isAuthRoute &&
-      cachedAuth &&
-      Date.now() - cachedAuth.fetchedAt < AUTH_CACHE_TTL_MS
-    ) {
-      return;
-    }
-
     let active = true;
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { authenticated: false }))
-      .then((data) => {
-        const val = Boolean(data?.authenticated);
-        cachedAuth = { value: val, fetchedAt: Date.now() };
-        if (active) setAuthenticated(val);
-      })
-      .catch(() => {
-        if (active) setAuthenticated(false);
-      });
+    getClientAuthStatus(isAuthRoute).then((val) => {
+      if (active) setAuthenticated(val);
+    });
 
     return () => {
       active = false;
@@ -138,6 +127,11 @@ function useAccountNavigation() {
 export default function Navbar() {
   const pathname = usePathname();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [hasOpenedMobileDrawer, setHasOpenedMobileDrawer] = useState(false);
+  const openMobileDrawer = useCallback(() => {
+    setHasOpenedMobileDrawer(true);
+    setMobileDrawerOpen(true);
+  }, []);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [categoryBarHidden, setCategoryBarHidden] = useState(false);
@@ -390,7 +384,7 @@ export default function Navbar() {
 
                 <button
                   type="button"
-                  onClick={() => setMobileDrawerOpen(true)}
+                  onClick={openMobileDrawer}
                   className="w-8 h-9 flex items-center justify-center text-[#111111] shein-tap cursor-pointer shrink-0"
                   aria-label="Öppna kategorimeny"
                   aria-expanded={mobileDrawerOpen}
@@ -436,7 +430,7 @@ export default function Navbar() {
               <>
                 <button
                   type="button"
-                  onClick={() => setMobileDrawerOpen(true)}
+                  onClick={openMobileDrawer}
                   className="w-9 h-9 flex items-center justify-center text-[#111111] shein-tap cursor-pointer shrink-0"
                   aria-label="Öppna kategorimeny"
                   aria-expanded={mobileDrawerOpen}
@@ -475,7 +469,7 @@ export default function Navbar() {
                 <div className="flex items-center gap-0.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setMobileDrawerOpen(true)}
+                    onClick={openMobileDrawer}
                     className="w-9 h-9 flex items-center justify-center shein-tap cursor-pointer"
                     aria-label="Öppna kategorimeny"
                     aria-expanded={mobileDrawerOpen}
@@ -645,14 +639,16 @@ export default function Navbar() {
         />
       )}
 
-      {/* SHEIN.com Full-Height Left Slide-Out Mobile Category Drawer */}
-      <MobileCategoryDrawer
-        open={mobileDrawerOpen}
-        onClose={() => setMobileDrawerOpen(false)}
-        categories={menuCats}
-        pathname={pathname}
-        onAccountClick={handleAccountClick}
-      />
+      {/* SHEIN.com Full-Height Left Slide-Out Mobile Category Drawer (lazy-loaded on first open) */}
+      {hasOpenedMobileDrawer && (
+        <LazyMobileCategoryDrawer
+          open={mobileDrawerOpen}
+          onClose={() => setMobileDrawerOpen(false)}
+          categories={menuCats}
+          pathname={pathname}
+          onAccountClick={handleAccountClick}
+        />
+      )}
 
       {/* ═══════════════════════════════════════════════════════════
           MOBILE FIXED BOTTOM NAVIGATION BAR (SHEIN.com 5-tab bar)

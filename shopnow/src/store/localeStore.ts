@@ -50,8 +50,39 @@ export const useLocaleStore = create<LocaleState>()(
 
 const subscribeNoop = () => () => {};
 
+interface CachedLocaleHelpers {
+  formatPrice: (amountInSek: number) => string;
+  formatPriceParts: (
+    amountInSek: number
+  ) => ReturnType<typeof formatMoneyParts>;
+  translateCategory: (name: string) => string;
+}
+
+const localeHelpersCache = new Map<string, CachedLocaleHelpers>();
+
+function getLocaleHelpers(
+  language: LanguageCode,
+  currency: CurrencyCode,
+  numberLocale: string
+): CachedLocaleHelpers {
+  const key = `${language}|${currency}|${numberLocale}`;
+  const existing = localeHelpersCache.get(key);
+  if (existing) return existing;
+
+  const helpers: CachedLocaleHelpers = {
+    formatPrice: (amountInSek: number) =>
+      formatMoney(amountInSek, currency, numberLocale),
+    formatPriceParts: (amountInSek: number) =>
+      formatMoneyParts(amountInSek, currency, numberLocale),
+    translateCategory: (name: string) => translateCategoryLabel(name, language),
+  };
+  localeHelpersCache.set(key, helpers);
+  return helpers;
+}
+
 /**
- * SSR-safe hook returning active language, currency, UI strings, and price formatters.
+ * SSR-safe hook returning active language, currency, UI strings, and referentially
+ * stable price/category formatters cached per `(language, currency)`.
  * Prevents hydration mismatches by returning defaults until client mount.
  */
 export function useLocale() {
@@ -70,15 +101,11 @@ export function useLocale() {
   const languageOption = getLanguageOption(language);
   const currencyOption = getCurrencyOption(currency);
   const t = getUIStrings(language);
-
-  const formatPrice = (amountInSek: number) =>
-    formatMoney(amountInSek, currency, languageOption.numberLocale);
-
-  const formatPriceParts = (amountInSek: number) =>
-    formatMoneyParts(amountInSek, currency, languageOption.numberLocale);
-
-  const translateCategory = (name: string) =>
-    translateCategoryLabel(name, language);
+  const { formatPrice, formatPriceParts, translateCategory } = getLocaleHelpers(
+    language,
+    currency,
+    languageOption.numberLocale
+  );
 
   return {
     mounted,

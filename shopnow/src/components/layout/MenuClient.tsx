@@ -284,7 +284,6 @@ function FeaturedView({
                           fill
                           sizes="88px"
                           className="object-cover"
-                          unoptimized
                         />
                       )}
                       <span className="absolute bottom-1 left-1/2 -translate-x-1/2 bg-white/90 text-[#222] text-[10px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap leading-none">
@@ -511,7 +510,7 @@ function CategoryView({
             alt={category.name}
             fill
             className="object-cover group-hover:scale-105 transition-transform duration-500"
-            unoptimized
+            sizes="100vw"
           />
           <div className="absolute inset-0 bg-black/10 group-hover:bg-black/20 transition-colors" />
         </Link>
@@ -645,7 +644,6 @@ function CategoryCircleCard({
               fill
               sizes="(max-width: 640px) 64px, 84px"
               className="object-cover"
-              unoptimized
             />
           ) : (
             <span className="w-full h-full flex items-center justify-center">
@@ -698,7 +696,7 @@ function ProductTile({
             alt={product.name}
             fill
             className="object-cover group-hover:scale-105 transition-transform duration-300"
-            unoptimized
+            sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-3xl text-[#ddd]">

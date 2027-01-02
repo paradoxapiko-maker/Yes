@@ -306,9 +306,9 @@ export default function RegisterPage() {
             {...register("marketingConsent")}
           />
           <span className="text-[11.5px] leading-[1.45] text-[#555555]">
-            Ja, jag samtycker till att ta emot min aktuella rabattkupong direkt
-            efter registreringen samt varierade erbjudanden och
-            produktrekommendationer från{" "}
+            Ja, jag samtycker till att ta emot ett separat mejl med aktuella
+            erbjudanden och rabattkuponger direkt efter registreringen samt
+            återkommande kampanjer och kuponger var 12:e timme från{" "}
             <strong className="font-semibold text-[#222222]">Noweste</strong>{" "}
             (noreply@noweste.com). Samtycket är frivilligt och kan återkallas
             när som helst via avregistreringslänken eller ditt konto.

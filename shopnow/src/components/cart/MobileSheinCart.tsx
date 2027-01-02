@@ -432,7 +432,6 @@ export default function MobileSheinCart({
                           fill
                           sizes="50vw"
                           className="object-cover"
-                          unoptimized
                         />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
@@ -753,7 +752,6 @@ export default function MobileSheinCart({
                       fill
                       sizes="92px"
                       className="object-cover"
-                      unoptimized
                     />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center">
@@ -952,7 +950,6 @@ export default function MobileSheinCart({
                         fill
                         sizes="50vw"
                         className="object-cover"
-                        unoptimized
                       />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center">
@@ -1103,7 +1100,6 @@ export default function MobileSheinCart({
                           fill
                           sizes="60px"
                           className="object-cover"
-                          unoptimized
                         />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
@@ -1247,7 +1243,6 @@ export default function MobileSheinCart({
                           fill
                           sizes="33vw"
                           className="object-cover"
-                          unoptimized
                         />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">

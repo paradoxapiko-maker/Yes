@@ -52,6 +52,7 @@ export default function GoodPrice({ products }: GoodPriceProps) {
             <Link
               key={product.id}
               href={`/products/${product.slug}`}
+              prefetch={false}
               className={`group min-w-0 ${
                 index >= 2 ? "hidden sm:block" : "block"
               }`}

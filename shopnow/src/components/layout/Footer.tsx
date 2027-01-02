@@ -2,18 +2,17 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Headphones, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import FooterNewsletter from "@/components/layout/FooterNewsletter";
 import FooterMobileAccordions from "@/components/layout/FooterMobileAccordions";
 import FooterSocialIcons from "@/components/layout/FooterSocialIcons";
-import NowesteLogo from "@/components/layout/NowesteLogo";
 import { FooterLocaleBadge } from "@/components/layout/SheinLocaleSelector";
 import { useLocale } from "@/store/localeStore";
 import type { UIStrings } from "@/lib/i18n";
 
 /*
- * Modern, genomarbetad sidfot inspirerad av SHEIN med tydlig visuell hierarki,
- * etablerade SVG-ikoner och full responsivitet för mobil, surfplatta och dator.
+ * Sidfot anpassad efter SHEIN.com:s layout (tvårads 50/50-struktur i 1220px-container,
+ * 3 länkkolumner med luftspalt, sociala medier + nyhetsbrev till höger,
+ * samt copyright/juridik/region i nedre raden) med alla befintliga ikoner bevarade.
  */
 
 const POLICY_COLUMNS: Array<{
@@ -56,17 +55,6 @@ const LEGAL_LINKS: Array<{ labelKey: keyof UIStrings; href: string }> = [
   { labelKey: "returnsAndClaims", href: "/returns" },
 ];
 
-const SERVICE_HIGHLIGHTS: Array<{
-  labelKey: keyof UIStrings;
-  href: string;
-  Icon: typeof Truck;
-}> = [
-  { labelKey: "shippingInfo", href: "/shipping", Icon: Truck },
-  { labelKey: "returnsAndClaims", href: "/returns", Icon: RotateCcw },
-  { labelKey: "dataProtected", href: "/privacy", Icon: ShieldCheck },
-  { labelKey: "customerService", href: "/contact", Icon: Headphones },
-];
-
 function SectionHeading({
   children,
   className = "",
@@ -76,7 +64,7 @@ function SectionHeading({
 }) {
   return (
     <h3
-      className={`text-[11.5px] font-bold uppercase tracking-[0.09em] text-[#111111] ${className}`}
+      className={`text-[12px] font-bold uppercase leading-[1.15] text-[#222222] ${className}`}
     >
       {children}
     </h3>
@@ -102,39 +90,9 @@ export default function Footer() {
 
   return (
     <footer
-      className="mt-auto bg-[#fafafa] text-[#555555] border-t border-[#e8e8e8]"
+      className="mt-auto bg-[#fafafa] text-[#666666]"
       style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
     >
-      {/* ═══════════════════════════════════════════════════════════
-          TOP SERVICE & TRUST STRIP — Mobile, Tablet & Desktop
-          Etablerade Lucide-ikoner med direkta länkar till verifierade sidor
-          ═══════════════════════════════════════════════════════════ */}
-      <div className="bg-white border-b border-[#ececec]">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10">
-          <ul className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#efefef]">
-            {SERVICE_HIGHLIGHTS.map(({ labelKey, href, Icon }) => (
-              <li key={href + labelKey}>
-                <Link
-                  href={href}
-                  className="group flex items-center justify-center md:justify-start gap-2.5 px-2 sm:px-4 py-3.5 sm:py-4 text-[#222222] hover:text-[#000000] transition-colors"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f5f5f5] text-[#111111] group-hover:bg-[#111111] group-hover:text-white transition-colors duration-200">
-                    <Icon
-                      className="w-[16px] h-[16px]"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </span>
-                  <span className="text-[11.5px] sm:text-[12px] font-semibold leading-tight tracking-[0.01em] truncate">
-                    {t[labelKey]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
       {/* ═══════════════════════════════════════════════════════════
           MOBILE FOOTER (< md) — Kompakt SHEIN-mobilstruktur
           ═══════════════════════════════════════════════════════════ */}
@@ -155,29 +113,19 @@ export default function Footer() {
 
         {/* Språk/valuta, juridiska länkar & copyright */}
         <div className="px-4 pt-5 pb-4 bg-[#f5f5f5] text-center">
-          <div className="flex justify-center mb-4">
-            <Link
-              href="/"
-              aria-label="Noweste"
-              className="inline-flex text-[#111111] hover:opacity-75 transition-opacity"
-            >
-              <NowesteLogo className="h-[18px] w-auto" />
-            </Link>
-          </div>
-
           <div className="flex items-center justify-center mb-4">
             <FooterLocaleBadge />
           </div>
 
-          <ul className="flex flex-wrap items-center justify-center gap-y-2 mb-3.5 text-[11.5px]">
+          <ul className="flex flex-wrap items-center justify-center gap-y-2 mb-3.5 text-[12px]">
             {translatedLegal.map((link) => (
               <li
                 key={link.href + link.label}
-                className="px-2.5 leading-none border-r border-[#d4d4d4] last:border-r-0"
+                className="px-[10px] leading-[1.17] border-r border-[#cccccc] last:border-r-0"
               >
                 <Link
                   href={link.href}
-                  className="text-[#555555] hover:text-[#111111] underline underline-offset-2 transition-colors"
+                  className="text-[#666666] hover:text-[#222222] underline transition-colors"
                 >
                   {link.label}
                 </Link>
@@ -185,34 +133,39 @@ export default function Footer() {
             ))}
           </ul>
 
-          <p className="text-[11px] text-[#767676]">
-            © 2024–{year} Noweste. {t.allRightsReserved}.
+          <p className="text-[12px] text-[#666666]">
+            ©2024–{year} Noweste {t.allRightsReserved}
           </p>
         </div>
       </div>
 
       {/* ═══════════════════════════════════════════════════════════
-          TABLET & DESKTOP FOOTER (md+) — SHEIN-inspirerad 12-kolumnslayout
-          Surfplatta (md..lg): 3 jämna kolumner ovanför sociala medier + nyhetsbrev
-          Dator (lg+): 3 balanserade länkkolumner (7/12) + socialt/nyhetsbrev (5/12)
+          TABLET & DESKTOP FOOTER (md+) — SHEIN.com 2-rads 50/50-layout
+          1220px centrerad container (1200px innehåll), utan skiljelinjer:
+          - Rad 1 vänster: 3 länkkolumner (3×25% + 25% luftspalt på dator)
+          - Rad 1 höger: Hitta oss på -> Nyhetsbrev
+          - Rad 2 vänster: Copyright + juridiska länkar med |-avdelare + landsväljare
           ═══════════════════════════════════════════════════════════ */}
-      <div className="hidden md:block">
-        <div className="max-w-[1360px] mx-auto px-6 lg:px-10 pt-10 lg:pt-14 pb-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
-            {/* Vänster: 3 balanserade navigationskolumner (utan tomt kolumnhål) */}
+      <div className="hidden md:block px-[10px] pt-10 lg:pt-[60px] pb-[20px]">
+        <div className="max-w-[1220px] mx-auto px-[10px]">
+          {/* Rad 1: Navigationskolumner (vänster 50%) + Socialt & nyhetsbrev (höger 50%) */}
+          <article className="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-[10px] gap-y-8">
+            {/* Vänster: 3 kolumner à 25% på dator (fjärde kolumnen lämnas öppen som SHEIN:s luftspalt) */}
             <nav
               aria-label="Sidfotslänkar"
-              className="lg:col-span-7 grid grid-cols-3 gap-6 lg:gap-8"
+              className="grid grid-cols-3 lg:grid-cols-4 gap-y-6"
             >
               {translatedColumns.map((col) => (
-                <div key={col.title} className="min-w-0">
-                  <SectionHeading className="mb-3.5">{col.title}</SectionHeading>
-                  <ul className="space-y-2.5">
+                <div key={col.title} className="px-[10px] min-w-0">
+                  <SectionHeading className="mb-[8px]">
+                    {col.title}
+                  </SectionHeading>
+                  <ul>
                     {col.links.map((link) => (
-                      <li key={link.href + link.label}>
+                      <li key={link.href + link.label} className="leading-[2]">
                         <Link
                           href={link.href}
-                          className="inline-block text-[12.5px] leading-[1.5] text-[#555555] hover:text-[#111111] hover:underline underline-offset-4 transition-colors"
+                          className="inline-block min-h-[24px] text-[12px] font-normal leading-[1.8] text-[#666666] hover:text-[#222222] transition-colors"
                         >
                           {link.label}
                         </Link>
@@ -223,55 +176,49 @@ export default function Footer() {
               ))}
             </nav>
 
-            {/* Höger: Sociala medier + Nyhetsbrev */}
-            <aside className="lg:col-span-5 min-w-0 pt-6 border-t border-[#e8e8e8] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#e8e8e8] lg:pl-10">
-              <div className="mb-6">
-                <SectionHeading className="mb-3.5">{t.findUsOn}</SectionHeading>
-                <FooterSocialIcons align="left" size="md" />
+            {/* Höger: Sociala medier -> Nyhetsbrev */}
+            <aside className="min-w-0 px-[10px] lg:px-0">
+              <div className="flex flex-row flex-wrap items-start gap-x-[10px] mb-[20px]">
+                <div>
+                  <SectionHeading className="mb-[16px]">
+                    {t.findUsOn}
+                  </SectionHeading>
+                  <FooterSocialIcons align="left" size="md" />
+                </div>
               </div>
 
-              <div>
+              <div className="mb-[20px]">
                 <FooterNewsletter />
               </div>
             </aside>
-          </div>
+          </article>
 
-          {/* Nedre varumärkes-, juridik- & regionsrad */}
-          <div className="mt-10 pt-6 border-t border-[#e6e6e6] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
-              <Link
-                href="/"
-                aria-label="Noweste"
-                className="inline-flex shrink-0 text-[#111111] hover:opacity-75 transition-opacity"
-              >
-                <NowesteLogo className="h-[18px] w-auto" />
-              </Link>
-              <div className="text-[12px] text-[#666666] space-y-2">
-                <p>
-                  © 2024–{year} Noweste. {t.allRightsReserved}.
-                </p>
-                <ul className="flex flex-wrap items-center gap-y-1.5">
-                  {translatedLegal.map((link) => (
-                    <li
-                      key={link.href + link.label}
-                      className="pr-3 mr-3 leading-none border-r border-[#cccccc] last:border-r-0 last:pr-0 last:mr-0"
+          {/* Rad 2: Copyright, juridik & land (vänster 50%) */}
+          <article className="mt-[20px] grid grid-cols-1 lg:grid-cols-2 lg:gap-x-[10px] gap-y-5 items-start">
+            <div className="lg:pr-[10px] text-[12px] text-[#666666]">
+              <p className="pl-[10px] leading-[1.35]">
+                ©2024–{year} Noweste {t.allRightsReserved}
+              </p>
+              <ul className="max-w-[520px] mt-[5px] flex flex-wrap items-center">
+                {translatedLegal.map((link) => (
+                  <li
+                    key={link.href + link.label}
+                    className="px-[10px] mb-[10px] leading-[1.17] border-r border-[#cccccc]"
+                  >
+                    <Link
+                      href={link.href}
+                      className="text-[12px] text-[#666666] underline hover:text-[#222222] transition-colors"
                     >
-                      <Link
-                        href={link.href}
-                        className="text-[#555555] hover:text-[#111111] underline underline-offset-2 transition-colors"
-                      >
-                        {link.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+                <li className="px-[10px] mb-[10px] leading-[1.17] inline-flex items-center">
+                  <FooterLocaleBadge variant="inline" />
+                </li>
+              </ul>
             </div>
-
-            <div className="flex items-center lg:justify-end shrink-0">
-              <FooterLocaleBadge />
-            </div>
-          </div>
+          </article>
         </div>
       </div>
     </footer>

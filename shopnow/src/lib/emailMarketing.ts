@@ -727,7 +727,7 @@ async function prepareNextCouponForCustomer(params: {
       offerKey: offer.offerKey,
       couponCode: placeholderCode,
       discountPercent: offer.percent,
-      source: params.emailType === "welcome" ? "welcome" : "automation_16h",
+      source: params.emailType === "welcome" ? "welcome" : "automation_12h",
       campaignId: params.campaignId ?? offer.offerKey,
       emailType: params.emailType,
       nowMs: params.nowMs,
@@ -746,7 +746,7 @@ async function prepareNextCouponForCustomer(params: {
         email: normalizedEmail,
         campaignId: offer.offerKey,
         campaignLabel: offer.campaignLabel,
-        source: params.emailType === "welcome" ? "welcome" : "automation_16h",
+        source: params.emailType === "welcome" ? "welcome" : "automation_12h",
         validHours,
         maxUses: 1,
         codePrefix: params.codePrefix,
@@ -2101,9 +2101,9 @@ export type SixteenHourRecipientStage =
 
 /**
  * Avgör vilket steg i automatiseringskedjan en samtyckt kund befinner sig i:
- * 1. Registreringsbekräftelse (direkt) -> Välkomstmejl med kuponger (+1 min)
- * 2. Välkomstmejl -> 16 minuters väntetid innan första ordinarie 16-minuterskampanjen
- * 3. Ordinarie 16-minuters kampanjutskick enligt befintligt schema
+ * 1. Registreringsbekräftelse (direkt) -> Separat mejl med erbjudanden & rabattkuponger
+ * 2. Därefter 12 timmars väntetid innan nästa återkommande kupongkampanj
+ * 3. Återkommande nya erbjudanden och rabattkuponger automatiskt var 12:e timme
  */
 export function evaluateSixteenHourRecipientStage(
   recipient: Pick<
@@ -2188,13 +2188,17 @@ async function countRecentMarketingSends(params: {
 }
 
 /**
- * Automatiserat kampanj- och rabattkupongflöde (konfigurerbart 16-minutersintervall
- * med frekvensbegränsning per kund och globalt dygns-tak för att undvika spam).
+ * Automatiserat kampanj- och rabattkupongflöde (standard: var 12:e timme,
+ * konfigurerbart via EMAIL_CAMPAIGN_INTERVAL_MINUTES) med frekvensbegränsning
+ * per kund och globalt dygns-tak för att undvika spam.
  *
  * - Skickar endast till registrerade kunder som har godkänt marknadsföring.
  * - Respekterar alltid avregistreringar i både `email_marketing_preferences` och `newsletter_subscribers`.
- * - Säkerställer strikt ordning: registreringsbekräftelse (direkt) -> välkomstkuponger (+1 min) -> återkommande kampanjer enligt konfigurerat intervall.
- * - Förhindrar dubbla utskick och överbelastning via frekvensbegränsning per dygn och atomisk reservation.
+ * - Säkerställer strikt ordning:
+ *   1) registreringsbekräftelse (direkt)
+ *   2) separat mejl med aktuella erbjudanden och rabattkuponger
+ *   3) återkommande nya erbjudanden och rabattkuponger var 12:e timme.
+ * - Förhindrar dubbla utskick via frekvensbegränsning och atomisk reservation.
  * - Inaktiverar utgångna kuponger automatiskt och förhindrar identiska dubblettkuponger.
  */
 export async function runSixteenHourCouponAutomation(options?: {
@@ -2245,7 +2249,7 @@ export async function runSixteenHourCouponAutomation(options?: {
     ? Number.POSITIVE_INFINITY
     : Math.max(0, globalDailyCap - globalSentLast24h);
 
-  const campaignId = `camp16m-${crypto.randomUUID().slice(0, 10)}`;
+  const campaignId = `camp12h-${crypto.randomUUID().slice(0, 10)}`;
   let eligibleCount = 0;
   let skippedCooldownCount = 0;
   let skippedAllSentCount = 0;
@@ -2314,7 +2318,7 @@ export async function runSixteenHourCouponAutomation(options?: {
       }
     }
 
-    // Atomisk reservation förhindrar dubbla 16-minutersutskick vid samtidiga körningar
+    // Atomisk reservation förhindrar dubbla 12-timmarsutskick vid samtidiga körningar
     const claimIso = new Date(nowMs).toISOString();
     const claimRes = recipient.last_coupon_email_at
       ? await db.execute({
@@ -2440,7 +2444,7 @@ export async function runSixteenHourCouponAutomation(options?: {
           "List-Unsubscribe": `<${unsubscribeUrl}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
-        tags: ["coupon-campaign-16m"],
+        tags: ["coupon-campaign-12h"],
       });
 
       await logEmailSend({
@@ -2545,7 +2549,7 @@ export async function runSixteenHourCouponAutomation(options?: {
       sql: `
         INSERT INTO email_campaigns
           (id, type, subject, headline, message, promo_code, discount_badge, content_theme, requested_type, layout_variant, copy_variant, has_real_discounts, discount_fallback, product_slugs_json, recipient_count, sent_count, failed_count, created_by, created_at)
-        VALUES (?, 'coupon_campaign', ?, NULL, NULL, ?, '16M AUTOMATION', 'discounts', 'coupon_campaign', 'grid_2col', 'automation_16m', 1, 0, ?, ?, ?, ?, ?, ?)
+        VALUES (?, 'coupon_campaign', ?, NULL, NULL, ?, '12H AUTOMATION', 'discounts', 'coupon_campaign', 'grid_2col', 'automation_12h', 1, 0, ?, ?, ?, ?, ?, ?)
       `,
       args: [
         campaignId,
@@ -2555,7 +2559,7 @@ export async function runSixteenHourCouponAutomation(options?: {
         eligibleCount,
         sentCount,
         failedCount,
-        options?.createdBy ?? "cron_16m",
+        options?.createdBy ?? "cron_12h",
         new Date(nowMs).toISOString(),
       ],
     });
@@ -2576,10 +2580,13 @@ export async function runSixteenHourCouponAutomation(options?: {
 }
 
 /**
- * Alias för 16-minuters kupong- och erbjudandeautomatisering (var 16:e minut).
- * Inputs: optional `{ createdBy, force, nowMs }`.
- * Output: `SixteenHourAutomationResult` med statistik över skickade kuponger.
- * Failure modes: fångar enskilda utskicksfel per mottagare och rapporterar i `errors`.
+ * Officiell funktion för automatiska 12-timmars erbjudande- och rabattkupongutskick.
+ */
+export const runTwelveHourCouponAutomation = runSixteenHourCouponAutomation;
+export const evaluateTwelveHourRecipientStage = evaluateSixteenHourRecipientStage;
+
+/**
+ * Bakåtkompatibelt alias.
  */
 export const runSixteenMinuteCouponAutomation = runSixteenHourCouponAutomation;
 

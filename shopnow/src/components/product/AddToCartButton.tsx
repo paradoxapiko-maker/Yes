@@ -331,7 +331,6 @@ export default function AddToCartButton({
                         alt={variant.color ?? variant.name}
                         fill
                         className="object-cover"
-                        unoptimized
                         sizes="50px"
                       />
                     </div>

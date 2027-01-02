@@ -574,9 +574,9 @@ export default function AdminEmailsClient() {
             </p>
           </div>
           <div className="border border-[#ececec] bg-[#fafafa] p-3">
-            <p className="font-bold text-[#222222]">2. Enskilda kupongutskick utan upprepning</p>
+            <p className="font-bold text-[#222222]">2. Automatiska utskick var 12:e timme</p>
             <p className="mt-1 text-[#666666]">
-              <code className="bg-white px-1">/api/cron/email-campaigns?type=coupon_16m</code> skickar en oskickad kupong åt gången (15–100 % RABATT) enligt angivna villkor och fångar upp övergivna varukorgar.
+              <code className="bg-white px-1">/api/cron/email-campaigns?type=coupon_12h</code> skickar nya erbjudanden och en oskickad kupong åt gången (15–100 % RABATT) var 12:e timme och fångar upp övergivna varukorgar.
             </p>
           </div>
           <div className="border border-[#ececec] bg-[#fafafa] p-3">

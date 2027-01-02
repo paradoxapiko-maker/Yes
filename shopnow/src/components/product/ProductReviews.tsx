@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import { ThumbsUp } from "lucide-react";
@@ -29,16 +29,25 @@ export default function ProductReviews({
   const [comment, setComment] = useState("");
 
   useEffect(() => {
-    fetchReviews();
+    const controller = new AbortController();
+    void fetchReviews(false, controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
 
-  async function fetchReviews() {
+  async function fetchReviews(bustCache = false, signal?: AbortSignal) {
     try {
       setLoading(true);
-      const res = await fetch(`/api/reviews?product_id=${productId}`);
+      const res = await fetch(
+        `/api/reviews?product_id=${encodeURIComponent(productId)}`,
+        {
+          cache: bustCache ? "no-store" : "default",
+          signal,
+        }
+      );
       if (res.ok) {
         const data: Review[] = await res.json();
+        if (signal?.aborted) return;
         setReviews(data);
         const avg =
           data.length > 0
@@ -47,9 +56,12 @@ export default function ProductReviews({
         onStatsLoaded?.({ count: data.length, average: avg });
       }
     } catch (error) {
+      if ((error as Error)?.name === "AbortError") return;
       console.error("Error fetching reviews:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }
 
@@ -76,7 +88,7 @@ export default function ProductReviews({
         setTitle("");
         setComment("");
         setShowForm(false);
-        fetchReviews();
+        void fetchReviews(true);
       }
     } catch (error) {
       console.error("Error submitting review:", error);

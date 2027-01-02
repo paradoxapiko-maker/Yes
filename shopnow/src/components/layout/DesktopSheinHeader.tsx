@@ -60,6 +60,7 @@ export default function DesktopSheinHeader({
 
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [cartPreviewOpen, setCartPreviewOpen] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
   const [activeMegaSlug, setActiveMegaSlug] = useState<string>(
     MOBILE_CATEGORY_TREE[0]?.slug ?? "kvinnor"
@@ -268,7 +269,11 @@ export default function DesktopSheinHeader({
           </div>
 
           {/* 2. Cart (ShoppingCart + count + SHEIN hover mini-cart preview) */}
-          <div className="relative group/cart">
+          <div
+            className="relative group/cart"
+            onMouseEnter={() => setCartPreviewOpen(true)}
+            onFocus={() => setCartPreviewOpen(true)}
+          >
             <Link
               href="/cart"
               className="flex h-9 items-center gap-1 px-1 text-[#222222] hover:text-[#000000] transition-colors shein-tap"
@@ -284,6 +289,7 @@ export default function DesktopSheinHeader({
               </span>
             </Link>
 
+            {cartPreviewOpen && (
             <div className="invisible opacity-0 translate-y-1 group-hover/cart:visible group-hover/cart:opacity-100 group-hover/cart:translate-y-0 transition-all duration-150 absolute right-0 top-full pt-1.5 z-50">
               <div className="w-[330px] bg-white border border-[#ebebeb] shadow-[0_10px_30px_rgba(0,0,0,0.14)] text-[#222222]">
                 {items.length === 0 ? (
@@ -389,6 +395,7 @@ export default function DesktopSheinHeader({
                 )}
               </div>
             </div>
+            )}
           </div>
 
           {/* 3. Wishlist */}

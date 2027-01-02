@@ -233,4 +233,86 @@ describe("Storefront performance regressions", () => {
       assert.match(src, /export\s+const\s+revalidate\s*=\s*\d+/, `${rel} should export revalidate`);
     }
   });
+
+  it("batches review and review_images queries in GET /api/reviews without N+1 loops", () => {
+    const reviewsApiSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "app", "api", "reviews", "route.ts"),
+      "utf8"
+    );
+    const getHandlerSrc = reviewsApiSrc.split("export async function POST")[0];
+    assert.match(getHandlerSrc, /db\.batch\(/);
+    assert.doesNotMatch(getHandlerSrc, /db\.execute\(/);
+    assert.match(getHandlerSrc, /Cache-Control/);
+  });
+
+  it("avoids blocking writes and caches anonymous responses in /api/coupons/storefront-offers", () => {
+    const offersApiSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "app", "api", "coupons", "storefront-offers", "route.ts"),
+      "utf8"
+    );
+    assert.match(offersApiSrc, /__nowesteAnonStorefrontOffers/);
+    assert.match(offersApiSrc, /after\(async\s*\(\)\s*=>[\s\S]*?deactivateExpiredCoupons/);
+    assert.match(offersApiSrc, /public,\s*max-age=30,\s*s-maxage=60/);
+  });
+
+  it("caches Doxa product detail queries via unstable_cache and indexes catalog search with WeakMap", () => {
+    const doxaSrc = fs.readFileSync(path.join(SRC_ROOT, "lib", "doxa.ts"), "utf8");
+    assert.match(doxaSrc, /getCachedDoxaProductBySlug\s*=\s*unstable_cache/);
+
+    const catalogSrc = fs.readFileSync(path.join(SRC_ROOT, "lib", "catalog.ts"), "utf8");
+    assert.match(catalogSrc, /productSearchTextCache\s*=\s*new\s+WeakMap/);
+    assert.match(catalogSrc, /MAX_PRODUCTS_CACHE_ENTRIES/);
+  });
+
+  it("prevents product grid RSC prefetch storms with prefetch={false} and intent-based prefetchRouteOnce", () => {
+    for (const rel of [
+      "components/product/ProductCard.tsx",
+      "components/product/FeaturedProductCard.tsx",
+      "components/category/CategoryPageClient.tsx",
+    ]) {
+      const src = fs.readFileSync(path.join(SRC_ROOT, rel), "utf8");
+      assert.match(src, /prefetch=\{false\}/, `${rel} should set prefetch={false} on product links`);
+      assert.match(src, /prefetchRouteOnce\(/, `${rel} should prefetch on hover/touch intent`);
+    }
+  });
+
+  it("lazy-loads MobileCategoryDrawer and gates anonymous activity tracking on shared client auth cache", () => {
+    const navbarSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components", "layout", "Navbar.tsx"),
+      "utf8"
+    );
+    assert.match(navbarSrc, /dynamic\(\s*\(\)\s*=>\s*import\(["']\.\/MobileCategoryDrawer["']\)/);
+    assert.match(navbarSrc, /getClientAuthStatus/);
+
+    const trackerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components", "marketing", "CustomerActivityTracker.tsx"),
+      "utf8"
+    );
+    assert.match(trackerSrc, /getClientAuthStatus/);
+    assert.match(trackerSrc, /!isAuthenticated/);
+  });
+
+  it("gates Hero carousel timers on active viewport and caches stable locale formatter closures", () => {
+    const heroSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components", "home", "Hero.tsx"),
+      "utf8"
+    );
+    assert.match(heroSrc, /matchMedia\(["']\(min-width:\s*768px\)["']\)/);
+    assert.match(heroSrc, /isActiveViewport/);
+
+    const localeSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "store", "localeStore.ts"),
+      "utf8"
+    );
+    assert.match(localeSrc, /localeHelpersCache\s*=\s*new\s+Map/);
+  });
+
+  it("optimizes Radix package imports and static asset caching in next.config.ts", () => {
+    const nextConfigSrc = fs.readFileSync(
+      path.resolve(SRC_ROOT, "..", "next.config.ts"),
+      "utf8"
+    );
+    assert.match(nextConfigSrc, /@radix-ui\/react-dialog/);
+    assert.match(nextConfigSrc, /async\s+headers\s*\(/);
+  });
 });

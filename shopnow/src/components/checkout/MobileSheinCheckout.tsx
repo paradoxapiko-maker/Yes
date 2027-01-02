@@ -409,7 +409,6 @@ export default function MobileSheinCheckout({
                         fill
                         sizes="74px"
                         className="object-cover"
-                        unoptimized
                       />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center">
@@ -858,7 +857,6 @@ export default function MobileSheinCheckout({
                             fill
                             sizes="58px"
                             className="object-cover"
-                            unoptimized
                           />
                         ) : (
                           <div className="absolute inset-0 flex items-center justify-center">

@@ -4,7 +4,7 @@ import {
   getEmailDashboardStats,
   renderCampaignPreview,
   runAbandonedCartAutomation,
-  runSixteenHourCouponAutomation,
+  runTwelveHourCouponAutomation,
   sendMarketingCampaign,
 } from "@/lib/emailMarketing";
 import type { AutomatedEmailType } from "@/lib/emailTemplates";
@@ -76,12 +76,13 @@ export async function POST(request: NextRequest) {
       | "preview"
       | "test"
       | "send"
+      | "run_12h_automation"
       | "run_16h_automation"
       | "run_abandoned_cart"
       | undefined;
 
-    if (action === "run_16h_automation") {
-      const result = await runSixteenHourCouponAutomation({
+    if (action === "run_12h_automation" || action === "run_16h_automation") {
+      const result = await runTwelveHourCouponAutomation({
         createdBy: session.email ?? "admin",
         force: Boolean(body?.force),
       });

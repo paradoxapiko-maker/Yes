@@ -10,82 +10,76 @@ import { getCouponCampaignProfileByTheme } from "@/lib/couponVisuals";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-interface CommercialAccent {
-  primary: string;
-  stripBg: string;
-  stripAccent: string;
-  stripText: string;
-  border: string;
-  pillBg: string;
-  pillBorder: string;
-  pillText: string;
+interface SheinTicketPalette {
+  discountColor: string;
+  ribbonBg: string;
+  leftPanelBg: string;
+  ticketBg: string;
+  borderColor: string;
+  badgeBg: string;
+  badgeText: string;
 }
 
 /**
- * Varied, high-craft promotional retail palettes inspired by Temu & luxury editorial e-commerce:
- * Rich visual variation across coupon cards with luminous starlight accents.
- * Displays ONLY the discount percentage — never any SEK deduction amount.
+ * Autentiska SHEIN.com-färgtokens för kommersiella kupongbiljetter i e-post:
+ * Rena, professionella e-handelsytor (#FFF5F2, #FED0C2, #F93A00, #000000, #FFFFFF)
+ * utan AI-glitterstjärnor eller dekorativa neon-gradienter.
+ * Visar ENBART rabattprocent — aldrig något kr-belopp.
  */
-const ACCENTS: Record<CouponVisualTheme, CommercialAccent> = {
-  candlelight: {
-    primary: "#b45309",
-    stripBg: "#181410",
-    stripAccent: "#f5c96a",
-    stripText: "#ffffff",
-    border: "#292218",
-    pillBg: "#fffbeb",
-    pillBorder: "#f6d78b",
-    pillText: "#92400e",
-  },
+const SHEIN_PALETTES: Record<CouponVisualTheme, SheinTicketPalette> = {
   coral_flash: {
-    primary: "#fa6338",
-    stripBg: "#161618",
-    stripAccent: "#ff8c66",
-    stripText: "#ffffff",
-    border: "#222222",
-    pillBg: "#fff3ef",
-    pillBorder: "#f7c5b6",
-    pillText: "#c2410c",
+    discountColor: "#F93A00",
+    ribbonBg: "#FA4D61",
+    leftPanelBg: "#111111",
+    ticketBg: "#FFF5F2",
+    borderColor: "#FED0C2",
+    badgeBg: "#FEE8E2",
+    badgeText: "#A63E00",
   },
   crimson_drop: {
-    primary: "#c81e1e",
-    stripBg: "#26090d",
-    stripAccent: "#fda4af",
-    stripText: "#ffffff",
-    border: "#3b1017",
-    pillBg: "#fef2f2",
-    pillBorder: "#fecaca",
-    pillText: "#b91c1c",
+    discountColor: "#F93A00",
+    ribbonBg: "#E62946",
+    leftPanelBg: "#181818",
+    ticketBg: "#FFF5F2",
+    borderColor: "#FED0C2",
+    badgeBg: "#FEE8E2",
+    badgeText: "#A63E00",
+  },
+  candlelight: {
+    discountColor: "#F93A00",
+    ribbonBg: "#A63E00",
+    leftPanelBg: "#1C1917",
+    ticketBg: "#FFF8F4",
+    borderColor: "#FED0C2",
+    badgeBg: "#FFEFE5",
+    badgeText: "#A63E00",
   },
   noir_vip: {
-    primary: "#111111",
-    stripBg: "#0d0d10",
-    stripAccent: "#e5c171",
-    stripText: "#ffffff",
-    border: "#18181b",
-    pillBg: "#f5f5f4",
-    pillBorder: "#d6d3d1",
-    pillText: "#27272a",
+    discountColor: "#111111",
+    ribbonBg: "#111111",
+    leftPanelBg: "#000000",
+    ticketBg: "#FFFFFF",
+    borderColor: "#DCDCDC",
+    badgeBg: "#F4F4F4",
+    badgeText: "#222222",
   },
   emerald_fresh: {
-    primary: "#047857",
-    stripBg: "#07251d",
-    stripAccent: "#6ee7b7",
-    stripText: "#ffffff",
-    border: "#0f3d30",
-    pillBg: "#ecfdf5",
-    pillBorder: "#a7f3d0",
-    pillText: "#065f46",
+    discountColor: "#F93A00",
+    ribbonBg: "#007D49",
+    leftPanelBg: "#111111",
+    ticketBg: "#FFF5F2",
+    borderColor: "#FED0C2",
+    badgeBg: "#E6FAF0",
+    badgeText: "#007D49",
   },
   amber_aurora: {
-    primary: "#c2410c",
-    stripBg: "#1f1209",
-    stripAccent: "#fbbf24",
-    stripText: "#ffffff",
-    border: "#3b2313",
-    pillBg: "#fff7ed",
-    pillBorder: "#fed7aa",
-    pillText: "#9a3412",
+    discountColor: "#F93A00",
+    ribbonBg: "#FA4D61",
+    leftPanelBg: "#111111",
+    ticketBg: "#FFF5F2",
+    borderColor: "#FED0C2",
+    badgeBg: "#FEE8E2",
+    badgeText: "#A63E00",
   },
 };
 
@@ -148,8 +142,13 @@ async function fetchImageAsDataUri(url?: string | null): Promise<string | null> 
       headers: { accept: "image/jpeg,image/png,*/*;q=0.5" },
     });
     if (!res.ok) return null;
-    const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(contentType)) {
+    const contentType =
+      res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+    if (
+      !["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(
+        contentType
+      )
+    ) {
       return null;
     }
     const buf = await res.arrayBuffer();
@@ -196,7 +195,6 @@ export async function GET(
   const sp = request.nextUrl.searchParams;
   const nowMs = Date.now();
 
-  // Hämta alltid live-data från databasen så uppdaterade villkor, status & sluttid visas direkt
   const dbCoupon = await getCouponByCode(code).catch(() => null);
 
   const rawPercent = dbCoupon
@@ -205,7 +203,7 @@ export async function GET(
   const tierPercent = normalizeToCouponTier(rawPercent);
 
   const theme = resolveTheme(dbCoupon?.visual_theme ?? sp.get("t"), tierPercent);
-  const accent = ACCENTS[theme];
+  const palette = SHEIN_PALETTES[theme];
   const profile = getCouponCampaignProfileByTheme(theme);
 
   const categoryLabel = (
@@ -245,7 +243,8 @@ export async function GET(
   const minOrderSek = dbCoupon?.min_order_sek ?? 0;
   const customTerms = dbCoupon?.terms_text?.trim() || null;
   const categoryRestriction =
-    dbCoupon?.restrict_to_category === 1 && (dbCoupon.category_label || dbCoupon.category_slug)
+    dbCoupon?.restrict_to_category === 1 &&
+    (dbCoupon.category_label || dbCoupon.category_slug)
       ? `Gäller kategori: ${dbCoupon.category_label || dbCoupon.category_slug}`
       : null;
 
@@ -264,7 +263,7 @@ export async function GET(
     if (customTerms) {
       parts.push(customTerms);
     } else {
-      parts.push("Personlig rabattkupong · Gäller 1 gång · Aktiveras i kassan");
+      parts.push("Gäller 1 gång i kassan · Aktiveras automatiskt via länken");
     }
     termsLine = parts.join(" · ").slice(0, 96);
   }
@@ -274,10 +273,10 @@ export async function GET(
     ? null
     : await fetchImageAsDataUri(imageUrl);
 
-  const discountColor = isExpiredOrInactive ? "#8c8c8c" : accent.primary;
-  const surfaceBg = isExpiredOrInactive ? "#f5f5f5" : "#ffffff";
-  const ticketBorder = isExpiredOrInactive ? "#d9d9d9" : accent.border;
-  const leftPercentFontSize = tierPercent >= 100 ? "96px" : "118px";
+  const discountColor = isExpiredOrInactive ? "#8c8c8c" : palette.discountColor;
+  const surfaceBg = isExpiredOrInactive ? "#f5f5f5" : palette.ticketBg;
+  const ticketBorder = isExpiredOrInactive ? "#d4d4d4" : palette.borderColor;
+  const leftPercentFontSize = tierPercent >= 100 ? "96px" : "116px";
   const rightPercentFontSize = tierPercent >= 100 ? "94px" : "112px";
 
   const response = new ImageResponse(
@@ -294,7 +293,7 @@ export async function GET(
           fontFamily: "sans-serif",
         }}
       >
-        {/* Stilren SHEIN-inspirerad kommersiell kupongbiljett med skarpa hörn */}
+        {/* Ren SHEIN.com-kupongbiljett med perforering och skarpa kommersiella kontraster */}
         <div
           style={{
             width: "1180px",
@@ -303,10 +302,12 @@ export async function GET(
             flexDirection: "row",
             backgroundColor: surfaceBg,
             border: `2px solid ${ticketBorder}`,
+            borderRadius: "8px",
+            overflow: "hidden",
             position: "relative",
           }}
         >
-          {/* VÄNSTER SEKTION: Redaktionell produktbild ELLER stram typografisk rabattplatta */}
+          {/* VÄNSTER SEKTION: Produktfoto eller ren typografisk NOWESTE-platta */}
           <div
             style={{
               width: "390px",
@@ -315,7 +316,9 @@ export async function GET(
               flexDirection: "column",
               justifyContent: "space-between",
               position: "relative",
-              backgroundColor: isExpiredOrInactive ? "#e5e5e5" : accent.stripBg,
+              backgroundColor: isExpiredOrInactive
+                ? "#e5e5e5"
+                : palette.leftPanelBg,
               overflow: "hidden",
             }}
           >
@@ -340,13 +343,12 @@ export async function GET(
                     objectFit: "cover",
                   }}
                 />
-                {/* Skarp NOWESTE-etikett i övre vänstra hörnet */}
                 <div
                   style={{
                     position: "absolute",
                     top: "18px",
                     left: "18px",
-                    backgroundColor: "#111111",
+                    backgroundColor: "#000000",
                     color: "#ffffff",
                     padding: "7px 14px",
                     fontSize: "14px",
@@ -357,19 +359,18 @@ export async function GET(
                 >
                   NOWESTE
                 </div>
-                {/* Ren kategori-etikett i nederkant */}
                 <div
                   style={{
                     position: "absolute",
                     left: "0px",
                     right: "0px",
                     bottom: "0px",
-                    backgroundColor: "rgba(17,17,17,0.88)",
+                    backgroundColor: "rgba(0,0,0,0.86)",
                     color: "#ffffff",
                     padding: "12px 18px",
                     fontSize: "14px",
                     fontWeight: 700,
-                    letterSpacing: "1.8px",
+                    letterSpacing: "1.6px",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
@@ -388,38 +389,12 @@ export async function GET(
                   flexDirection: "column",
                   justifyContent: "space-between",
                   padding: "32px 30px",
-                  backgroundColor: isExpiredOrInactive ? "#ececec" : accent.stripBg,
+                  backgroundColor: isExpiredOrInactive
+                    ? "#ececec"
+                    : palette.leftPanelBg,
                   color: isExpiredOrInactive ? "#666666" : "#ffffff",
-                  position: "relative",
                 }}
               >
-                {!isExpiredOrInactive && (
-                  <svg
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    style={{ position: "absolute", top: "78px", right: "32px" }}
-                  >
-                    <path
-                      d="M12 0L14.6 9.4L24 12L14.6 14.6L12 24L9.4 14.6L0 12L9.4 9.4L12 0Z"
-                      fill={accent.stripAccent}
-                    />
-                  </svg>
-                )}
-                {!isExpiredOrInactive && (
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    style={{ position: "absolute", bottom: "94px", right: "54px" }}
-                  >
-                    <path
-                      d="M12 0L14.6 9.4L24 12L14.6 14.6L12 24L9.4 14.6L0 12L9.4 9.4L12 0Z"
-                      fill="#ffffff"
-                      opacity="0.7"
-                    />
-                  </svg>
-                )}
                 <div
                   style={{
                     display: "flex",
@@ -443,10 +418,14 @@ export async function GET(
                   </div>
                   <div
                     style={{
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      letterSpacing: "1.4px",
-                      color: isExpiredOrInactive ? "#767676" : accent.stripAccent,
+                      backgroundColor: isExpiredOrInactive
+                        ? "#cccccc"
+                        : palette.ribbonBg,
+                      color: "#ffffff",
+                      padding: "4px 10px",
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      letterSpacing: "1.2px",
                       display: "flex",
                     }}
                   >
@@ -479,7 +458,7 @@ export async function GET(
                       fontSize: "24px",
                       fontWeight: 800,
                       letterSpacing: "5px",
-                      color: isExpiredOrInactive ? "#767676" : accent.stripAccent,
+                      color: isExpiredOrInactive ? "#767676" : "#FF6233",
                       display: "flex",
                     }}
                   >
@@ -491,7 +470,7 @@ export async function GET(
                   style={{
                     fontSize: "13px",
                     fontWeight: 700,
-                    letterSpacing: "1.6px",
+                    letterSpacing: "1.4px",
                     color: isExpiredOrInactive ? "#767676" : "#e5e5e5",
                     borderTop: isExpiredOrInactive
                       ? "1px solid #d4d4d4"
@@ -506,7 +485,7 @@ export async function GET(
             )}
           </div>
 
-          {/* KLASSISK PERFORERINGSMARKERING (DISKRET & EXAKT) */}
+          {/* SHEIN-perforeringslinje med konkava halvcirkelutskärningar */}
           <div
             style={{
               width: "24px",
@@ -535,7 +514,7 @@ export async function GET(
               style={{
                 width: "1px",
                 height: "340px",
-                borderLeft: "2px dashed #cccccc",
+                borderLeft: `2px dashed ${ticketBorder}`,
               }}
             />
             <div
@@ -553,7 +532,7 @@ export async function GET(
             />
           </div>
 
-          {/* HÖGER SEKTION: Stram, högkontrasterad kommersiell kuponginformation */}
+          {/* HÖGER SEKTION: Kommersiell SHEIN-kuponginformation */}
           <div
             style={{
               width: "762px",
@@ -566,7 +545,7 @@ export async function GET(
               color: "#111111",
             }}
           >
-            {/* Övre rad: Kampanjetikett + Live kvarvarande tid / Status */}
+            {/* Övre rad: Kampanjetikett + Kvarvarande tid */}
             <div
               style={{
                 display: "flex",
@@ -574,7 +553,7 @@ export async function GET(
                 alignItems: "center",
                 justifyContent: "space-between",
                 width: "100%",
-                borderBottom: "1px solid #ececec",
+                borderBottom: `1px solid ${ticketBorder}`,
                 paddingBottom: "14px",
               }}
             >
@@ -582,8 +561,8 @@ export async function GET(
                 style={{
                   fontSize: "14px",
                   fontWeight: 800,
-                  letterSpacing: "1.8px",
-                  color: isExpiredOrInactive ? "#767676" : "#222222",
+                  letterSpacing: "1.6px",
+                  color: isExpiredOrInactive ? "#767676" : "#A63E00",
                   display: "flex",
                 }}
               >
@@ -596,23 +575,13 @@ export async function GET(
                   alignItems: "center",
                   backgroundColor: isExpiredOrInactive
                     ? "#e5e5e5"
-                    : liveRemaining
-                      ? accent.pillBg
-                      : "#f5f5f5",
-                  border: isExpiredOrInactive
-                    ? "1px solid #cccccc"
-                    : liveRemaining
-                      ? `1px solid ${accent.pillBorder}`
-                      : "1px solid #e5e5e5",
-                  color: isExpiredOrInactive
-                    ? "#555555"
-                    : liveRemaining
-                      ? accent.pillText
-                      : "#555555",
+                    : palette.badgeBg,
+                  color: isExpiredOrInactive ? "#555555" : palette.badgeText,
                   padding: "5px 12px",
+                  borderRadius: "4px",
                   fontSize: "13px",
                   fontWeight: 800,
-                  letterSpacing: "1px",
+                  letterSpacing: "0.8px",
                 }}
               >
                 {isExpiredOrInactive
@@ -672,7 +641,7 @@ export async function GET(
                     style={{
                       fontSize: "15px",
                       fontWeight: 700,
-                      letterSpacing: "0.8px",
+                      letterSpacing: "0.6px",
                       color: "#666666",
                       display: "flex",
                     }}
@@ -710,7 +679,7 @@ export async function GET(
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  backgroundColor: isExpiredOrInactive ? "#efefef" : "#fafafa",
+                  backgroundColor: "#ffffff",
                   border: isExpiredOrInactive
                     ? "1.5px dashed #b5b5b5"
                     : "1.5px dashed #222222",
@@ -722,7 +691,7 @@ export async function GET(
                   style={{
                     fontSize: "11px",
                     fontWeight: 700,
-                    letterSpacing: "1.8px",
+                    letterSpacing: "1.6px",
                     color: "#767676",
                     display: "flex",
                   }}
@@ -748,12 +717,13 @@ export async function GET(
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: isExpiredOrInactive ? "#666666" : "#111111",
+                  backgroundColor: isExpiredOrInactive ? "#666666" : "#000000",
                   color: "#ffffff",
-                  padding: "20px 30px",
+                  borderRadius: "48px",
+                  padding: "18px 34px",
                   fontSize: "17px",
                   fontWeight: 800,
-                  letterSpacing: "1.6px",
+                  letterSpacing: "1.2px",
                 }}
               >
                 {isExpiredOrInactive ? "SE NYA ERBJUDANDEN" : "ANVÄND KUPONG"}
